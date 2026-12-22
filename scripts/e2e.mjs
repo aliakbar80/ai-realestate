@@ -1,0 +1,338 @@
+/**
+ * Browser QA against a running server.
+ *   npm run build && npm start   # in another terminal
+ *   CHROMIUM_PATH=/path/to/chromium npm run test:e2e
+ */
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const SHOTS = process.env.SHOTS_DIR ?? "test-results";
+mkdirSync(SHOTS, { recursive: true });
+
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: "chrome" });
+
+const ROUTES = [
+  "/", "/chat", "/chat?c=seed_invest", "/voice", "/intake", "/power", "/areas", "/areas/salsabil", "/compare", "/scenario",
+  "/market", "/consult", "/consult/status", "/courses", "/courses/first-smart-buy", "/courses/first-smart-buy/preview",
+  "/checkout", "/checkout/success", "/my-courses", "/history", "/profile", "/profile/assets", "/settings", "/reports",
+  "/plans", "/orders", "/support", "/saved", "/notifications", "/login", "/login/otp", "/login/telegram",
+];
+const VIEWPORTS = { mobile: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
+
+const problems = [];
+function watch(page, label) {
+  page.on("pageerror", (e) => problems.push(`${label} ${page.url()} pageerror: ${e.message}`));
+  page.on("console", (m) => m.type() === "error" && problems.push(`${label} ${page.url()} console: ${m.text()}`));
+}
+
+async function open(viewport = "mobile", options = {}) {
+  const [width, height] = VIEWPORTS[viewport];
+  const context = await browser.newContext({ viewport: { width, height }, locale: "fa-IR", ...options });
+  context.setDefaultTimeout(12_000);
+  const page = await context.newPage();
+  watch(page, viewport);
+  return { context, page };
+}
+
+const go = async (page, path) => {
+  await page.goto(BASE + path, { waitUntil: "networkidle" });
+};
+
+let passed = 0;
+let failed = 0;
+async function test(name, fn, viewport, options) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  const { context, page } = await open(viewport, options);
+  try {
+    await fn(page, context);
+    passed += 1;
+    console.log(`  ✓ ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`  ✗ ${name}\n    ${error.message.split("\n").slice(0, 6).join("\n    ")}`);
+    await page.screenshot({ path: `${SHOTS}/fail-${failed}.png` });
+  } finally {
+    await context.close();
+  }
+}
+
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const link = (page, name) => page.getByRole("link", { name, exact: true });
+const see = (page, text) => page.getByText(text).first().waitFor();
+const status = (page, value) => page.locator(`[data-testid="voice-status"][data-status="${value}"]`).waitFor();
+
+for (const viewport of Object.keys(VIEWPORTS)) {
+  for (const scheme of viewport === "mobile" ? ["light", "dark"] : ["light"]) {
+    await test(
+      `all routes render without overflow (${viewport}, ${scheme})`,
+      async (page) => {
+        const bad = [];
+        for (const route of ROUTES) {
+          await go(page, route);
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+          if (overflow > 0) bad.push(`${route} overflows by ${overflow}px`);
+          if ((await page.locator("h1").count()) !== 1) bad.push(`${route} has no single h1`);
+          const slug = route.replace(/[/?=]+/g, "-").replace(/^-|-$/g, "") || "home";
+          await page.screenshot({ path: `${SHOTS}/${viewport}-${scheme}-${slug}.png` });
+        }
+        assert.deepEqual(bad, []);
+      },
+      viewport,
+      { colorScheme: scheme },
+    );
+  }
+}
+
+await test("home composer starts a chat; Shift+Enter adds a line, Enter sends, reply streams", async (page, context) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await go(page, "/");
+  const box = page.getByLabel("پیام به ملک‌آرا");
+  await box.fill("۵ میلیارد سرمایه دارم");
+  await box.press("Shift+Enter");
+  await box.pressSequentially("بخشی طلاست");
+  assert.match(await box.inputValue(), /\n/);
+  await box.press("Enter");
+  await page.waitForURL(/\/chat\?c=/);
+  await see(page, "در سناریوی نمونه");
+  await link(page, "بودجه‌ام را مشخص کنیم گام‌های کوتاه، داخل گفتگو").or(page.getByText("بودجه‌ام را مشخص کنیم")).first().waitFor();
+  await page.getByRole("button", { name: "کپی پیام" }).first().click();
+  await see(page, "پیام کپی شد");
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /سرمایه/);
+  await button(page, "کدام محله به بودجه‌ام می‌خورد؟").click();
+  await see(page, "دیدن پیشنهاد مناطق");
+  await page.reload();
+  await see(page, "دیدن پیشنهاد مناطق");
+});
+
+await test("chat error → retry, stop generating, new chat, history search and delete", async (page) => {
+  await go(page, "/chat");
+  await see(page, "گفتگوی تازه");
+  const box = page.getByLabel("پیام به ملک‌آرا");
+  await box.fill("خطا");
+  await box.press("Enter");
+  await button(page, "تلاش دوباره").click();
+  await see(page, "در خدمتم");
+  await button(page, "ارسال").waitFor();
+  await box.fill("قدرت خرید");
+  await box.press("Enter");
+  await button(page, "توقف پاسخ").click();
+  await see(page, "پاسخ متوقف شد.");
+  await button(page, "گفتگوی تازه").click();
+  await page.waitForURL(/\/chat$/);
+  await go(page, "/history");
+  await page.getByLabel("جستجو در گفتگوها").fill("ذخیره و نقدشوندگی");
+  await page.getByText("مدیریت گفتگو").click();
+  await button(page, "حذف گفتگو").click();
+  await button(page, "بله، انجام شود").click();
+  await see(page, "نتیجه‌ای پیدا نشد");
+});
+
+await test("intake wizard validates, computes buying power and can be edited", async (page) => {
+  await go(page, "/intake");
+  await button(page, "ادامه").click();
+  await see(page, "گام ۲ از ۳");
+  await button(page, "ادامه").click();
+  await see(page, "حداقل یکی از دارایی‌ها را وارد کن");
+  await page.getByLabel("نقدینگی (میلیون تومان)").fill("۳۰۰۰");
+  await page.getByLabel("ارزش طلا (میلیون تومان)").fill("2000");
+  await page.getByLabel("مبلغ قابل تبدیل از طلا و ارز (میلیون تومان)").fill("5000");
+  await button(page, "ادامه").click();
+  await see(page, "بیشتر از مجموع طلا و ارز است");
+  await page.getByLabel("مبلغ قابل تبدیل از طلا و ارز (میلیون تومان)").fill("1000");
+  await button(page, "ادامه").click();
+  await page.getByLabel("ذخیره اضطراری (میلیون تومان)").fill("300");
+  await page.getByLabel("هزینه معامله و جانبی (میلیون تومان)").fill("200");
+  await page.getByText("با وام", { exact: true }).click();
+  await button(page, "محاسبه قدرت خرید").click();
+  await see(page, "مبلغ وام را وارد کن");
+  await page.getByText("بدون وام", { exact: true }).click();
+  await button(page, "محاسبه قدرت خرید").click();
+  await page.waitForURL(/\/power$/);
+  assert.equal(await page.getByTestId("buying-power").innerText(), "۳٫۵ میلیارد تومان");
+  await link(page, "ویرایش اطلاعات").click();
+  await page.getByLabel("نقدینگی (میلیون تومان)").fill("4000");
+  await button(page, "ذخیره تغییرات").click();
+  await see(page, "تغییرات ذخیره شد.");
+  await go(page, "/power");
+  assert.equal(await page.getByTestId("buying-power").innerText(), "۴٫۵ میلیارد تومان");
+});
+
+await test("voice: home → listening → thinking → speaking, mute, pause, transcript, switch to chat", async (page) => {
+  await go(page, "/");
+  await page.getByRole("link", { name: /با من حرف بزن/ }).click();
+  await status(page, "listening");
+  await page.screenshot({ path: `${SHOTS}/voice-listening.png` });
+  await button(page, "بی‌صدا").click();
+  await status(page, "muted");
+  await page.screenshot({ path: `${SHOTS}/voice-muted.png` });
+  await button(page, "وصل صدا").click();
+  await status(page, "listening");
+  await button(page, "مکث").click();
+  await status(page, "paused");
+  await button(page, "ادامه").click();
+  await status(page, "listening");
+  await status(page, "thinking");
+  await page.screenshot({ path: `${SHOTS}/voice-thinking.png` });
+  await status(page, "speaking");
+  await page.screenshot({ path: `${SHOTS}/voice-speaking.png` });
+  await button(page, "متن گفتگو").click();
+  await page.getByRole("region", { name: "متن گفتگو" }).getByText("۵ میلیارد دارم").waitFor();
+  await button(page, "توقف پاسخ").click();
+  await status(page, "listening");
+  await button(page, "متنی").click();
+  await page.waitForURL(/\/chat\?c=/);
+  await see(page, "۵ میلیارد دارم");
+});
+
+await test("voice: idle, disconnected on offline, reconnect, end", async (page, context) => {
+  await go(page, "/voice");
+  await status(page, "idle");
+  await page.screenshot({ path: `${SHOTS}/voice-idle.png` });
+  await button(page, "شروع").click();
+  await status(page, "listening");
+  await context.setOffline(true);
+  await status(page, "disconnected");
+  await page.screenshot({ path: `${SHOTS}/voice-disconnected.png` });
+  await context.setOffline(false);
+  await button(page, "اتصال دوباره").click();
+  await status(page, "listening");
+  await button(page, "پایان").click();
+  await status(page, "idle");
+});
+
+await test("voice keeps working when microphone permission is denied", async (page) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
+  });
+  await go(page, "/voice");
+  await button(page, "شروع").click();
+  await button(page, "استفاده از میکروفون دستگاه (اختیاری)").click();
+  await see(page, "اجازه میکروفون داده نشد.");
+  await status(page, "thinking");
+});
+
+await test("areas: detail, save, saved list, compare, scenario, market", async (page) => {
+  await go(page, "/areas");
+  await link(page, "جزئیات سلسبیل").click();
+  await button(page, "ذخیره محله").click();
+  await button(page, "ذخیره شده").waitFor();
+  await go(page, "/saved");
+  await button(page, "حذف سلسبیل").click();
+  await see(page, "هنوز محله‌ای ذخیره نکرده‌ای");
+  await go(page, "/compare");
+  await page.getByLabel("محله دوم").selectOption("haft-chenar");
+  await page.getByRole("columnheader", { name: "هفت‌چنار" }).waitFor();
+  await go(page, "/scenario");
+  const before = await page.getByTestId("scenario-power").innerText();
+  await button(page, "نمی‌فروشم").click();
+  assert.notEqual(await page.getByTestId("scenario-power").innerText(), before);
+  await page.getByRole("switch", { name: /با وام/ }).click();
+  await go(page, "/market");
+  await see(page, "دلار آزاد");
+  await button(page, "تازه‌سازی").click();
+  await see(page, "دلار آزاد");
+});
+
+await test("courses: preview, buy, result, my courses, orders", async (page) => {
+  await go(page, "/courses");
+  await page.getByRole("link", { name: /اولین خرید هوشمند/ }).click();
+  await link(page, "دیدن نمونه رایگان").click();
+  await button(page, "پخش آزمایشی").click();
+  await button(page, "توقف").waitFor();
+  await link(page, "مشاهده دوره کامل").click();
+  await button(page, "خرید دوره").click();
+  await button(page, "پرداخت آزمایشی").click();
+  await see(page, "پرداخت آزمایشی موفق بود");
+  await link(page, "رفتن به دوره‌های من").click();
+  await page.getByRole("link", { name: /اولین خرید هوشمند/ }).click();
+  await see(page, "این دوره را داری");
+  await go(page, "/orders");
+  await see(page, "پرداخت‌شده");
+});
+
+await test("consult form validates, submits and can be cancelled; support ticket", async (page) => {
+  await go(page, "/consult");
+  await button(page, "ثبت درخواست").click();
+  await see(page, "برای ارسال باید تأیید کنی");
+  await see(page, "روز را انتخاب کن");
+  await page.getByLabel("خلاصه درخواست").fill("برای انتخاب محله راهنمایی می‌خواهم");
+  await page.getByLabel("روز").selectOption("شنبه");
+  await page.getByText("۱۰ تا ۱۲", { exact: true }).click();
+  await page.getByLabel("شماره موبایل").fill("۰۹۱۲۰۰۰۰۰۰۰");
+  await page.getByRole("checkbox").check();
+  await button(page, "ثبت درخواست").click();
+  await link(page, "پیگیری درخواست").click();
+  await button(page, "لغو درخواست").click();
+  await button(page, "بله، انجام شود").click();
+  await see(page, "لغو شده");
+  await go(page, "/support");
+  await button(page, "ارسال پیام").click();
+  await see(page, "حداقل ۱۰ نویسه بنویس");
+  await page.getByLabel("پیام", { exact: true }).fill("سلام، یک سؤال درباره دوره دارم");
+  await button(page, "ارسال پیام").click();
+  await see(page, "پیامت ثبت شد.");
+});
+
+await test("auth: phone validation, wrong code, sign in, sign out, telegram", async (page) => {
+  await go(page, "/login");
+  await button(page, "دریافت کد").click();
+  await see(page, "شماره موبایل معتبر وارد کن");
+  await page.getByLabel("شماره موبایل").fill("09120000000");
+  await button(page, "دریافت کد").click();
+  await page.getByLabel("کد ۵ رقمی").fill("00000");
+  await button(page, "تأیید و ورود").click();
+  await see(page, "کد واردشده درست نیست.");
+  await page.getByLabel("کد ۵ رقمی").fill("12345");
+  await button(page, "تأیید و ورود").click();
+  await page.waitForURL(BASE + "/");
+  await link(page, "حساب من").click();
+  await button(page, "خروج از حساب").click();
+  await go(page, "/login/telegram");
+  await button(page, "شبیه‌سازی تأیید").click();
+  await page.waitForURL(BASE + "/");
+});
+
+await test("reports, plans, notifications", async (page) => {
+  await go(page, "/reports");
+  await button(page, "ساخت گزارش").click();
+  await see(page, "گزارش ساخته شد");
+  await link(page, "افزایش اعتبار").click();
+  await button(page, "انتخاب (پرداخت آزمایشی)").first().click();
+  await see(page, "طرح فعلی");
+  await go(page, "/notifications");
+  await button(page, "همه را خوانده‌شده کن").click();
+  assert.equal(await page.getByRole("img", { name: "خوانده‌نشده" }).count(), 0);
+});
+
+await test("settings: dark theme persists, export, history switch, delete account", async (page) => {
+  await go(page, "/settings");
+  await page.getByText("تاریک", { exact: true }).click();
+  await page.reload({ waitUntil: "networkidle" });
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+  const [download] = await Promise.all([page.waitForEvent("download"), button(page, "دریافت داده‌ها").click()]);
+  assert.equal(download.suggestedFilename(), "melkara-data.json");
+  await page.getByRole("switch", { name: /ذخیره تاریخچه/ }).click();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("melkara.chats.v1")).state.conversations.length), 0);
+  await button(page, "حذف حساب").click();
+  await button(page, "بله، انجام شود").click();
+  await page.waitForURL(BASE + "/");
+  await button(page, "حالت تاریک").click();
+  await button(page, "حالت روشن").waitFor();
+});
+
+await test("desktop sidebar navigates; unknown route shows 404", async (page) => {
+  await go(page, "/");
+  await page.getByRole("navigation", { name: "ناوبری اصلی" }).getByRole("link", { name: "تنظیمات" }).click();
+  await page.waitForURL(/\/settings$/);
+  const response = await page.goto(`${BASE}/areas/nope`);
+  assert.equal(response.status(), 404);
+  await see(page, "صفحه پیدا نشد");
+}, "desktop");
+
+await browser.close();
+const relevant = problems.filter((p) => !p.includes("status of 404") && !p.includes("ERR_INTERNET_DISCONNECTED"));
+if (relevant.length) console.log(`\nBrowser errors:\n${[...new Set(relevant)].join("\n")}`);
+console.log(`\n${passed} passed, ${failed} failed, ${relevant.length} browser errors`);
+process.exit(failed || relevant.length ? 1 : 0);

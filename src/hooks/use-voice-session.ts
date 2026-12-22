@@ -1,0 +1,107 @@
+"use client";
+
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { initialVoice, voiceReducer, voiceStatus } from "@/features/voice/machine";
+import { createId } from "@/lib/id";
+import { voiceService } from "@/services";
+import type { VoiceEvent, VoiceSession } from "@/services/types";
+import { useChatStore } from "@/stores/chat-store";
+import { useUserStore } from "@/stores/user-store";
+import type { MessageRole } from "@/types";
+
+export interface TranscriptLine {
+  id: string;
+  role: MessageRole;
+  text: string;
+}
+
+/** Binds a VoiceService session to the UI state machine and records the transcript in chat history. */
+export function useVoiceSession() {
+  const [model, dispatch] = useReducer(voiceReducer, initialVoice);
+  const [lines, setLines] = useState<TranscriptLine[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const session = useRef<VoiceSession | null>(null);
+  const conversation = useRef<string | null>(null);
+  const pendingReply = useRef("");
+
+  const record = useCallback((role: MessageRole, text: string) => {
+    if (!text) return;
+    const store = useChatStore.getState();
+    if (!conversation.current) {
+      conversation.current = store.createConversation("گفتگوی صوتی");
+      setConversationId(conversation.current);
+    }
+    const id = createId("msg");
+    useChatStore.getState().addMessage(conversation.current, {
+      id,
+      role,
+      text,
+      createdAt: new Date().toISOString(),
+      source: "voice",
+      status: "done",
+    });
+    setLines((prev) => [...prev, { id, role, text }]);
+  }, []);
+
+  const flushReply = useCallback(() => {
+    record("assistant", pendingReply.current);
+    pendingReply.current = "";
+  }, [record]);
+
+  const onEvent = useCallback(
+    (event: VoiceEvent) => {
+      if (event.type === "user-transcript" && event.final) record("user", event.text);
+      if (event.type === "assistant-speech") pendingReply.current = event.text;
+      if (event.type === "speech-ended") flushReply();
+      dispatch(event);
+    },
+    [record, flushReply],
+  );
+
+  const close = useCallback(() => {
+    session.current?.close();
+    session.current = null;
+    flushReply();
+  }, [flushReply]);
+
+  const start = useCallback(() => {
+    close();
+    dispatch({ type: "start" });
+    session.current = voiceService.connect(useUserStore.getState().profile, onEvent);
+  }, [close, onEvent]);
+
+  const end = useCallback(() => {
+    close();
+    dispatch({ type: "end" });
+  }, [close]);
+
+  const toggleMute = () => {
+    session.current?.setMuted(!model.muted);
+    dispatch({ type: "toggle-mute" });
+  };
+  const togglePause = () => {
+    session.current?.setPaused(!model.paused);
+    dispatch({ type: "toggle-pause" });
+  };
+  const stopResponse = () => {
+    session.current?.setPaused(false);
+    dispatch({ type: "stop-response" });
+    session.current?.stopResponse();
+  };
+  const finishTurn = () => session.current?.finishTurn();
+
+  useEffect(() => {
+    const onOffline = () => {
+      if (!session.current) return;
+      close();
+      dispatch({ type: "disconnected" });
+    };
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      close();
+    };
+  }, [close]);
+
+  return { model, status: voiceStatus(model), lines, conversationId, start, end, toggleMute, togglePause, stopResponse, finishTurn };
+}

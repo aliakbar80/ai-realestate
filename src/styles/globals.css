@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+/* Design tokens taken from the «سیستم طراحی · ملک‌آرا» Figma frame. */
+:root,
+[data-theme="light"] {
+  --bg: #f5f6fa;
+  --surface: #ffffff;
+  --surface-2: #eef0f6;
+  --fg: #111827;
+  --muted: #555d72;
+  --line: #e4e7f0;
+  --primary: #7657f6;
+  --primary-text: #6948e8;
+  --primary-soft: #eee9ff;
+  --teal: #20c9b0;
+  --teal-text: #0d7a6b;
+  --teal-soft: #e2f8f4;
+  --warn-text: #8a5300;
+  --warn-soft: #fff2d9;
+  --danger: #c4314b;
+  --danger-soft: #fde8ec;
+  --indicator: #c4c8d4;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #111827;
+  --surface: #192235;
+  --surface-2: #273146;
+  --fg: #f5f6fa;
+  --muted: #b5bbd3;
+  --line: #343e59;
+  --primary: #7657f6;
+  --primary-text: #c3b3ff;
+  --primary-soft: #2d2453;
+  --teal: #20c9b0;
+  --teal-text: #83efda;
+  --teal-soft: #143b3b;
+  --warn-text: #ffd48a;
+  --warn-soft: #3b2f17;
+  --danger: #ff8fa3;
+  --danger-soft: #43202c;
+  --indicator: #565a76;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-text: var(--primary-text);
+  --color-primary-soft: var(--primary-soft);
+  --color-teal: var(--teal);
+  --color-teal-text: var(--teal-text);
+  --color-teal-soft: var(--teal-soft);
+  --color-warn-text: var(--warn-text);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-indicator: var(--indicator);
+  --font-sans: "Vazirmatn Variable", system-ui, sans-serif;
+  --radius-control: 16px;
+  --radius-card: 20px;
+  --radius-hero: 24px;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="switch"] {
+    cursor: pointer;
+  }
+}
+
+/* AI orb — geometry mirrors the «مدار هوش مصنوعی» Figma frame. */
+.orb-glow {
+  background: radial-gradient(closest-side, rgb(118 97 238 / 0.45), rgb(95 66 234 / 0.18) 50%, transparent);
+}
+.orb-core {
+  background: radial-gradient(circle at 30% 35%, #e4fff8 0%, #78e5df 20%, #8466fe 45%, #5239c1 66%, #241748 82%);
+  border: 1px solid rgb(195 179 255 / 0.62);
+}
+.orb-card {
+  background: linear-gradient(110deg, #25204e 0%, #151835 52%, #111827 100%);
+}
+
+@keyframes orb-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes orb-ripple {
+  0% { transform: scale(0.8); opacity: 0.9; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+@keyframes orb-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes typing {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+.animate-rise { animation: rise 0.22s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Theme-dependent labels, resolved by CSS so server and client markup always match. */
+:root[data-theme="dark"] .dark-hidden,
+:root:not([data-theme="dark"]) .light-hidden {
+  display: none;
+}

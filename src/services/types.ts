@@ -1,0 +1,79 @@
+/**
+ * Contracts between the UI and any data source. The UI only depends on these interfaces;
+ * swap the implementations in `services/index.ts` to connect a real backend.
+ */
+import type {
+  ActionCard,
+  Area,
+  ChatMessage,
+  ConsultRequest,
+  Course,
+  FinancialProfile,
+  MarketRate,
+  Order,
+  SupportTicket,
+  Toman,
+} from "@/types";
+
+export interface ChatRequest {
+  conversationId: string;
+  history: ChatMessage[];
+  text: string;
+  profile: FinancialProfile | null;
+  answerStyle?: "concise" | "detailed";
+}
+
+export type ChatEvent =
+  | { type: "delta"; text: string }
+  | { type: "done"; actions?: ActionCard[]; suggestions?: string[] };
+
+export interface ChatService {
+  streamReply(request: ChatRequest, signal?: AbortSignal): AsyncIterable<ChatEvent>;
+}
+
+export type VoiceEvent =
+  | { type: "connected" }
+  | { type: "user-transcript"; text: string; final: boolean }
+  | { type: "thinking" }
+  | { type: "assistant-speech"; text: string; final: boolean }
+  | { type: "speech-ended" }
+  | { type: "disconnected" };
+
+export interface VoiceSession {
+  setMuted(muted: boolean): void;
+  /** Freezes the current turn; resuming continues where it stopped. */
+  setPaused(paused: boolean): void;
+  stopResponse(): void;
+  /** Skip the rest of the current listening turn. */
+  finishTurn(): void;
+  close(): void;
+}
+
+export interface VoiceService {
+  connect(profile: FinancialProfile | null, onEvent: (event: VoiceEvent) => void): VoiceSession;
+}
+
+export interface UserProfileService {
+  save(profile: FinancialProfile): Promise<FinancialProfile>;
+}
+
+export interface AuthService {
+  requestCode(phone: string): Promise<void>;
+  verifyCode(phone: string, code: string): Promise<{ name: string; phone: string }>;
+}
+
+export interface RecommendationService {
+  getAreas(budget: Toman): Promise<Area[]>;
+  getArea(slug: string): Promise<Area | null>;
+  getMarketRates(): Promise<MarketRate[]>;
+  getCourses(): Promise<Course[]>;
+}
+
+export interface CommerceService {
+  pay(course: Course): Promise<Order>;
+}
+
+export interface SupportService {
+  requestConsult(input: Pick<ConsultRequest, "topic" | "summary" | "day" | "slot" | "phone">): Promise<ConsultRequest>;
+  createTicket(input: Pick<SupportTicket, "category" | "message">): Promise<SupportTicket>;
+}
