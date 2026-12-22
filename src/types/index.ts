@@ -1,0 +1,147 @@
+/** Money is always expressed in Toman. */
+export type Toman = number;
+
+export type ThemePreference = "light" | "dark" | "system";
+
+export type MessageRole = "user" | "assistant";
+
+export interface ActionCard {
+  title: string;
+  description?: string;
+  href: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: MessageRole;
+  text: string;
+  createdAt: string;
+  source: "text" | "voice";
+  actions?: ActionCard[];
+  suggestions?: string[];
+  status?: "streaming" | "done" | "stopped" | "error";
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  topic: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: ChatMessage[];
+}
+
+export type InvestmentGoal = "long-term" | "living" | "rental" | "preserve";
+export type LoanPreference = "none" | "loan";
+
+export interface FinancialProfile {
+  goal: InvestmentGoal;
+  city: string;
+  district: string;
+  propertyType: "apartment" | "villa" | "land" | "commercial";
+  areaMin: number;
+  areaMax: number;
+  cash: Toman;
+  gold: Toman;
+  currency: Toman;
+  convertible: Toman;
+  reserve: Toman;
+  transactionCost: Toman;
+  loan: LoanPreference;
+  loanAmount: Toman;
+  constraints: string;
+}
+
+export interface Area {
+  slug: string;
+  name: string;
+  district: number;
+  city: string;
+  fit: "high" | "medium" | "low";
+  pricePerMeterMin: Toman;
+  pricePerMeterMax: Toman;
+  confidence: "متوسط" | "بالا" | "پایین";
+  summary: string;
+  highlights: string;
+  limitation: string;
+  metro: string;
+  services: string;
+  updatedAt: string;
+}
+
+export interface MarketRate {
+  id: string;
+  name: string;
+  value: string;
+  change: number | null;
+}
+
+export interface Lesson {
+  title: string;
+  description: string;
+  minutes: number;
+  free: boolean;
+}
+
+export interface Course {
+  slug: string;
+  title: string;
+  instructor: string;
+  summary: string;
+  price: Toman;
+  lessons: Lesson[];
+}
+
+export type OrderStatus = "paid" | "pending" | "unpaid";
+
+export interface Order {
+  id: string;
+  title: string;
+  amount: Toman;
+  status: OrderStatus;
+  createdAt: string;
+  courseSlug?: string;
+}
+
+export interface ConsultRequest {
+  id: string;
+  topic: string;
+  summary: string;
+  day: string;
+  slot: string;
+  phone: string;
+  status: "pending" | "cancelled";
+  createdAt: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  category: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  href: string;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface Report {
+  id: string;
+  title: string;
+  areas: [string, string];
+  budget: Toman;
+  createdAt: string;
+}
+
+export interface Plan {
+  id: "free" | "plus" | "pro";
+  name: string;
+  description: string;
+  price: Toman;
+  credits: number;
+}

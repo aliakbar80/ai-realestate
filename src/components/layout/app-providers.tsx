@@ -1,0 +1,47 @@
+"use client";
+
+import { useEffect } from "react";
+import { Toaster } from "@/components/ui/toaster";
+import { useChatStore } from "@/stores/chat-store";
+import { useLibraryStore } from "@/stores/library-store";
+import { useUiStore } from "@/stores/ui-store";
+import { useUserStore } from "@/stores/user-store";
+
+async function hydrate() {
+  // User first: the chat store's persistence depends on its preferences.
+  await useUserStore.persist.rehydrate();
+  await useChatStore.persist.rehydrate();
+  await useLibraryStore.persist.rehydrate();
+  useChatStore.getState().seed();
+  useLibraryStore.getState().seed();
+  // No stream survives a page load, so anything still "streaming" was interrupted.
+  const chat = useChatStore.getState();
+  for (const c of chat.conversations) {
+    const tail = c.messages.at(-1);
+    if (tail?.status === "streaming") chat.updateMessage(c.id, tail.id, { status: "stopped" });
+  }
+  useUiStore.getState().setHydrated();
+}
+
+export function AppProviders() {
+  const hydrated = useUiStore((s) => s.hydrated);
+  const theme = useUserStore((s) => s.preferences.theme);
+
+  useEffect(() => {
+    void hydrate();
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const dark = theme === "dark" || (theme === "system" && media.matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [hydrated, theme]);
+
+  return <Toaster />;
+}

@@ -1,0 +1,96 @@
+"use client";
+
+import { History, MessageCircle, SquarePen } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { Composer } from "@/components/chat/composer";
+import { MessageBubble } from "@/components/chat/message-bubble";
+import { SuggestionChips } from "@/components/chat/suggestion-chips";
+import { HeaderButton, HeaderLink } from "@/components/layout/header-button";
+import { Page } from "@/components/layout/page";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState, Skeleton } from "@/components/ui/states";
+import { routes } from "@/constants/routes";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useChatStore } from "@/stores/chat-store";
+import { useUiStore } from "@/stores/ui-store";
+import { retryReply, sendMessage, stopReply } from "./send-message";
+
+const STARTERS = ["قدرت خرید من چقدر است؟", "کدام محله به بودجه‌ام می‌خورد؟", "طلا را نگه دارم یا ملک بخرم؟"];
+
+export function ChatView() {
+  const router = useRouter();
+  const id = useSearchParams().get("c");
+  const hydrated = useHydrated();
+  const conversation = useChatStore((s) => s.conversations.find((c) => c.id === id));
+  const messages = conversation?.messages ?? [];
+  const last = messages.at(-1);
+  const streaming = last?.status === "streaming";
+  const bottom = useRef<HTMLDivElement>(null);
+
+  const send = (text: string) => {
+    if (conversation) return sendMessage(conversation.id, text);
+    const newId = useChatStore.getState().createConversation();
+    router.replace(`${routes.chat}?c=${newId}`, { scroll: false });
+    return sendMessage(newId, text);
+  };
+
+  // A prompt typed on another screen (home composer, suggestion) starts a new conversation.
+  useEffect(() => {
+    if (!hydrated) return;
+    const prompt = useUiStore.getState().takePendingPrompt();
+    if (!prompt) return;
+    const newId = useChatStore.getState().createConversation();
+    router.replace(`${routes.chat}?c=${newId}`, { scroll: false });
+    sendMessage(newId, prompt);
+  }, [hydrated, router]);
+
+  useEffect(() => {
+    if (messages.length) bottom.current?.scrollIntoView({ block: "end" });
+  }, [messages.length, last?.text, last?.status]);
+
+  const newChat = () => {
+    router.push(routes.chat);
+  };
+
+  return (
+    <Page
+      title="گفتگو با ملک‌آرا"
+      actions={
+        <>
+          <HeaderButton label="گفتگوی تازه" icon={SquarePen} onClick={newChat} />
+          <HeaderLink href={routes.history} label="تاریخچه گفتگوها" icon={History} />
+        </>
+      }
+      footer={
+        <div className="space-y-2">
+          {!streaming && last?.suggestions && <SuggestionChips items={last.suggestions} onPick={send} />}
+          <Composer placeholder="بودجه یا سؤال بعدی را بنویس" onSend={send} streaming={streaming} onStop={() => conversation && stopReply(conversation.id)} />
+        </div>
+      }
+    >
+      {!hydrated ? (
+        <Skeleton />
+      ) : messages.length === 0 ? (
+        <div className="my-auto space-y-4">
+          <EmptyState
+            icon={MessageCircle}
+            title={id && !conversation ? "این گفتگو پیدا نشد" : "گفتگوی تازه"}
+            description="از بودجه، محله یا هدفت بپرس. پاسخ‌ها در این نسخه نمایشی‌اند."
+          />
+          <SuggestionChips items={STARTERS} onPick={send} />
+        </div>
+      ) : (
+        <>
+          {conversation && conversation.topic !== "گفتگوی تازه" && <Badge>{conversation.topic}</Badge>}
+          <ol aria-label="پیام‌ها" aria-live="polite" aria-relevant="additions" className="space-y-4">
+            {messages.map((message) => (
+              <MessageBubble key={message.id} message={message} onRetry={() => conversation && retryReply(conversation.id, message.id)} />
+            ))}
+          </ol>
+          <div ref={bottom} className="scroll-mb-48" />
+        </>
+      )}
+    </Page>
+  );
+}
