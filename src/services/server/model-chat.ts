@@ -64,8 +64,12 @@ export async function* modelReply(client: OpenAI, models: string[], request: Mod
   const shown: ChatBlock[] = [];
 
   async function* complete(toolChoice: "auto" | "none") {
+    const started = Date.now();
+    let used = models[0];
+    let firstWord = 0;
     const open = async (index: number) => {
       const model = models[index]!;
+      used = model;
       try {
         return await client.chat.completions.create({ model, messages, tools, tool_choice: toolChoice, stream: true, ...tuning(model) }, { signal });
       } catch (error) {
@@ -92,11 +96,14 @@ export async function* modelReply(client: OpenAI, models: string[], request: Mod
         call.args += part.function?.arguments ?? "";
       }
       if (delta?.content) {
+        firstWord ||= Date.now() - started;
         const text = content ? delta.content : delta.content.trimStart();
         content += text;
         if (text) yield { type: "delta" as const, text };
       }
     }
+    // Tells a slow model (late first word) from a held-back stream (first word ≈ total).
+    console.info(`model ${used}: first word ${firstWord || "-"} ms, total ${Date.now() - started} ms`);
     return { content, calls: calls.filter(Boolean) };
   }
 
