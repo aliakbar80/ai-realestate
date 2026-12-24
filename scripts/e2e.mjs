@@ -18,6 +18,7 @@ const ROUTES = [
   "/market", "/consult", "/consult/status", "/courses", "/courses/first-smart-buy", "/courses/first-smart-buy/preview",
   "/checkout", "/checkout/success", "/my-courses", "/history", "/profile", "/profile/assets", "/settings", "/reports",
   "/plans", "/orders", "/support", "/saved", "/notifications", "/login", "/login/otp", "/login/telegram",
+  "/admin", ...["geography", "prices", "crawler", "import", "chatbot", "ranking", "chat-limit", "course-promo", "users", "consultants", "sales", "content", "support", "reports", "security"].map((s) => `/admin/${s}`),
 ];
 const VIEWPORTS = { mobile: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
 
@@ -329,6 +330,60 @@ await test("desktop sidebar navigates; unknown route shows 404", async (page) =>
   const response = await page.goto(`${BASE}/areas/nope`);
   assert.equal(response.status(), 404);
   await see(page, "صفحه پیدا نشد");
+}, "desktop");
+
+await test("free chat stops at the limit, plan purchase returns to the same conversation", async (page) => {
+  await go(page, "/chat");
+  const box = page.getByLabel("پیام به ملک‌آرا");
+  for (let i = 0; i < 5; i += 1) {
+    await box.fill(`محله ${i}`);
+    await box.press("Enter");
+    await button(page, "توقف پاسخ").waitFor();
+    await button(page, "توقف پاسخ").waitFor({ state: "detached" });
+    if (i === 3) await see(page, "۱ پیام رایگان باقی مانده است.");
+  }
+  await see(page, "سهمیه رایگان تمام شد");
+  assert.equal(await box.count(), 0);
+  assert.equal(await page.getByText("پیشنهاد تبلیغاتی").count(), 1);
+  const chatUrl = page.url();
+  await page.screenshot({ path: `${SHOTS}/chat-paused.png` });
+  await go(page, "/voice");
+  assert.equal(await button(page, "شروع").isDisabled(), true);
+  await page.goto(chatUrl, { waitUntil: "networkidle" });
+  await link(page, "مشاهده و خرید اشتراک").click();
+  await button(page, "انتخاب (پرداخت آزمایشی)").first().click();
+  await page.waitForURL(chatUrl);
+  await box.waitFor();
+});
+
+await test("admin: separate shell; settings change the chat", async (page) => {
+  await go(page, "/admin");
+  assert.equal(await page.getByRole("navigation", { name: "ناوبری اصلی" }).count(), 0);
+  const nav = page.getByRole("navigation", { name: "ناوبری مدیریت" });
+  assert.equal(await nav.getByRole("link").count(), 16);
+  await link(page, "بازبینی داده‌ها").click();
+  await page.waitForURL(/\/admin\/prices$/);
+  await nav.getByRole("link", { name: "سقف چت و اشتراک" }).click();
+  await page.getByLabel("تعداد پیام رایگان").fill("۱");
+  await button(page, "ذخیره سقف چت").click();
+  await see(page, "هشدار باید کمتر");
+  await page.getByLabel("نمایش هشدار وقتی این تعداد پیام باقی مانده").fill("0");
+  await button(page, "ذخیره سقف چت").click();
+  await see(page, "ذخیره شد");
+  await nav.getByRole("link", { name: "معرفی دوره در چت" }).click();
+  await page.getByLabel("عنوان کارت").fill("دورهٔ آزمایشی ادمین");
+  await page.getByLabel("نشانی صفحهٔ خرید ارائه‌دهنده").fill("javascript:alert(1)");
+  await button(page, "ذخیره معرفی دوره").click();
+  await see(page, "باید با https شروع شود");
+  await page.getByLabel("نشانی صفحهٔ خرید ارائه‌دهنده").fill("https://example.com/x");
+  await button(page, "ذخیره معرفی دوره").click();
+  await see(page, "ذخیره شد");
+  await go(page, "/chat");
+  await page.getByLabel("پیام به ملک‌آرا").fill("بودجه من");
+  await page.getByLabel("پیام به ملک‌آرا").press("Enter");
+  await see(page, "دورهٔ آزمایشی ادمین");
+  assert.equal(await page.getByRole("link", { name: "خرید در سایت دوره" }).getAttribute("href"), "https://example.com/x");
+  await see(page, "سهمیه رایگان تمام شد");
 }, "desktop");
 
 await browser.close();

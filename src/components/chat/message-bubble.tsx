@@ -2,6 +2,7 @@
 
 import { Check, Copy, Mic, RotateCcw } from "lucide-react";
 import { useState } from "react";
+import { PromoCard } from "@/components/chat/promo-card";
 import { ListRow } from "@/components/ui/list-row";
 import { cn } from "@/lib/cn";
 import { timeOfDay } from "@/lib/format";
@@ -70,6 +71,8 @@ export function MessageBubble({ message, onRetry }: { message: ChatMessage; onRe
           <RotateCcw size={15} aria-hidden /> تلاش دوباره
         </button>
       )}
+
+      {message.promo && <PromoCard promo={message.promo} />}
 
       {message.actions && (
         <ul className="space-y-2">

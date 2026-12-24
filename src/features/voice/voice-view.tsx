@@ -4,7 +4,7 @@ import { MessageCircle, Mic, MicOff, Pause, Phone, PhoneOff, Play, RotateCcw, Sq
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Page } from "@/components/layout/page";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { Orb, type OrbMood } from "@/components/voice/orb";
 import { Waveform } from "@/components/voice/waveform";
@@ -13,6 +13,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useMicrophone } from "@/hooks/use-microphone";
 import { useVoiceSession } from "@/hooks/use-voice-session";
 import { cn } from "@/lib/cn";
+import { useChatQuota } from "@/features/chat/quota";
 import type { VoiceStatus } from "./machine";
 
 const COPY: Record<VoiceStatus, { pill: string; title: string; hint: string; mood: OrbMood }> = {
@@ -53,12 +54,14 @@ export function VoiceView() {
   const transcriptEnd = useRef<HTMLLIElement>(null);
   const copy = COPY[status];
   const live = status !== "idle" && status !== "disconnected";
+  const quota = useChatQuota();
+  const blocked = hydrated && quota.exhausted;
 
   useEffect(() => {
-    if (!hydrated || !autoStart) return;
+    if (!hydrated || !autoStart || blocked) return;
     start();
     return end;
-  }, [hydrated, autoStart, start, end]);
+  }, [hydrated, autoStart, blocked, start, end]);
 
   const stopMic = mic.stop;
   useEffect(() => {
@@ -85,7 +88,7 @@ export function VoiceView() {
                 <Control label="متنی" onClick={toText}>
                   <MessageCircle size={20} aria-hidden />
                 </Control>
-                <Control label={status === "disconnected" ? "اتصال دوباره" : "شروع"} variant="primary" onClick={start} disabled={!hydrated}>
+                <Control label={status === "disconnected" ? "اتصال دوباره" : "شروع"} variant="primary" onClick={start} disabled={!hydrated || blocked}>
                   {status === "disconnected" ? <RotateCcw size={24} aria-hidden /> : <Phone size={24} aria-hidden />}
                 </Control>
               </>
@@ -166,6 +169,12 @@ export function VoiceView() {
               </ol>
             )}
           </section>
+        )}
+        {blocked && (
+          <div className="space-y-2 text-center">
+            <p className="text-[13px] font-bold">سهمیهٔ رایگان تمام شده است.</p>
+            <ButtonLink href={routes.plans} variant="secondary">مشاهده و خرید اشتراک</ButtonLink>
+          </div>
         )}
         <Notice secure>نسخه نمایشی: گفتگو شبیه‌سازی می‌شود و صدایی ضبط یا ارسال نمی‌شود.</Notice>
       </Page>
