@@ -221,7 +221,7 @@ export function ReplyBlock({ block, onOpen, onAsk }: Props) {
       );
     case "checklist":
       return (
-        <Frame title="چک‌لیست بازدید">
+        <Frame title={block.title} note="راهنمای کلی است، نه مشاورهٔ حقوقی.">
           {block.groups.map((group) => (
             <fieldset key={group.title} className="border-b border-line px-4 py-2 last:border-b-0">
               <legend className="float-start w-full text-xs font-bold text-primary-text">{group.title}</legend>
@@ -236,17 +236,39 @@ export function ReplyBlock({ block, onOpen, onAsk }: Props) {
       );
     case "capabilities":
       return (
-        <Frame title="امکانات">
-          <ul className="divide-y divide-line">
-            {block.items.map((item) => (
-              <li key={item.title}>
-                <button type="button" onClick={() => onAsk(item.example)} className="block w-full px-4 py-2.5 text-start hover:bg-surface-2">
-                  <span className="block text-[13px] font-bold">{item.title}</span>
-                  <span className="block text-xs text-muted">«{item.example}»</span>
-                </button>
-              </li>
+        <Frame title={`امکانات (${faNumber(block.items.length)})`}>
+          {[...new Set(block.items.map((item) => item.group))].map((group, index) => {
+            const items = block.items.filter((item) => item.group === group);
+            return (
+              <details key={group} open={index === 0} className="border-b border-line last:border-b-0">
+                <summary className="flex min-h-11 cursor-pointer items-center justify-between px-4 text-[13px] font-extrabold text-primary-text">
+                  {group} <span className="text-xs text-muted">{faNumber(items.length)}</span>
+                </summary>
+                <ul className="divide-y divide-line border-t border-line">
+                  {items.map((item) => (
+                    <li key={item.title}>
+                      <button type="button" onClick={() => onAsk(item.example)} className="block w-full px-4 py-2.5 text-start hover:bg-surface-2">
+                        <span className="block text-[13px] font-bold">{item.title}</span>
+                        <span className="block text-xs text-muted">«{item.example}»</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+        </Frame>
+      );
+    case "result":
+      return (
+        <Frame title={block.title} note={block.note || undefined}>
+          <p data-testid="chat-result" className="px-4 pt-3 text-center text-2xl font-extrabold text-primary-text">{block.headline}</p>
+          {block.caption && <p className="px-4 text-center text-xs text-muted">{block.caption}</p>}
+          <dl className="py-2">
+            {block.rows.map((row) => (
+              <Row key={row.label} label={row.label} value={row.value} />
             ))}
-          </ul>
+          </dl>
         </Frame>
       );
     case "courses":

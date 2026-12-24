@@ -3,7 +3,8 @@
  * A real ChatService replaces this file; `features/assistant` stays.
  */
 import { chooseTools } from "@/features/assistant/router";
-import { runTool, type ToolCall, type ToolContext } from "@/features/assistant/tools";
+import type { ToolContext } from "@/features/assistant/tool-kit";
+import { runTool, type ToolCall } from "@/features/assistant/tools";
 import { faNumber, money } from "@/lib/format";
 import type { ActionCard, AreaMatch, ChatBlock, ChatMessage } from "@/types";
 import type { ChatRequest } from "../types";
@@ -70,7 +71,9 @@ function comment(block: ChatBlock): { text: string; next?: string[] } {
     case "market":
       return { text: "این نرخ‌ها نمونه‌اند؛ برای تصمیم واقعی نرخ روز را از منبع معتبر بگیر.", next: ["طلا را نگه دارم یا ملک بخرم؟"] };
     case "checklist":
-      return { text: "این‌ها را موقع بازدید یکی‌یکی علامت بزن. اگر سند مشکوک بود، قبل از بیعانه با کارشناس حقوقی صحبت کن.", next: ["می‌خواهم با کارشناس صحبت کنم"] };
+      return { text: block.say, next: ["می‌خواهم با کارشناس صحبت کنم", "چه کارهایی بلدی؟"] };
+    case "result":
+      return { text: `تحلیل من: ${block.say}`, next: ["چه کارهایی بلدی؟"] };
     case "courses":
       return { text: "قبل از بازدید، سقف واقعی خرید، دسترسی روزمره و وضعیت سند را روشن کن.", next: ["قدرت خرید من چقدر است؟"] };
     case "capabilities":

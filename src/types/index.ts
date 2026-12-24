@@ -33,8 +33,9 @@ export type ChatBlock =
   | { kind: "savings"; area: string; meters: number; monthly: Toman; price: Toman; gap: Toman; months: number }
   | { kind: "rent"; deposit: Toman; rent: Toman; monthlyPercent: number; fullDeposit: Toman; fullRent: Toman }
   | { kind: "costs"; price: Toman; rows: { label: string; amount: Toman }[] }
-  | { kind: "checklist"; groups: { title: string; items: string[] }[] }
-  | { kind: "capabilities"; items: { title: string; example: string }[] }
+  | { kind: "checklist"; title: string; say: string; groups: { title: string; items: string[] }[] }
+  | { kind: "capabilities"; items: { group: string; title: string; example: string }[] }
+  | { kind: "result"; title: string; headline: string; caption?: string; rows: { label: string; value: string }[]; note: string; say: string }
   | { kind: "areas"; areaMin: number; items: AreaMatch[] }
   | { kind: "compare"; items: AreaMatch[] }
   | { kind: "scenarios"; area: string; rows: { label: string; power: Toman; sizeMin: number; sizeMax: number }[] }

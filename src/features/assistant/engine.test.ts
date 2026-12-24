@@ -36,6 +36,27 @@ describe("assistant engine", () => {
     expect(rentConversion(500_000_000, 10_000_000, 3).fullRent).toBe(25_000_000);
   });
 
+  it("has 40 tools beyond the first 16, and each runs with and without numbers", () => {
+    expect(Object.keys(TOOLS)).toHaveLength(56);
+    for (const [name, tool] of Object.entries(TOOLS)) {
+      const [call] = chooseTools(tool.example);
+      expect(runTool(name, call!.args, { profile: null }), name).not.toBeNull();
+      if (!tool.args.safeParse({}).success) continue;
+      expect(JSON.stringify(runTool(name, {}, { profile: null })), name).not.toMatch(/NaN|Infinity|ناعدد|∞/);
+    }
+  });
+
+  it("uses the numbers the user typed", () => {
+    const value = (text: string) => {
+      const [call] = chooseTools(text);
+      const block = runTool(call!.name, call!.args, { profile: null })!.blocks[0]!;
+      return block.kind === "result" ? block : null;
+    };
+    expect(value("پیش‌پرداخت ۲۰ درصد برای ۱۰ میلیارد")?.headline).toBe("۲ میلیارد تومان");
+    expect(value("سهم دانگ من ۱ میلیارد و شریکم ۲ میلیارد")?.headline).toBe("۲ دانگ");
+    expect(value("متری ۶۰ میلیون در جیحون گران است؟")?.caption).toBe("جیحون");
+  });
+
   it("describes tools for a model and rejects bad calls", () => {
     expect(toolDefinitions()).toHaveLength(Object.keys(TOOLS).length);
     expect(runTool("delete_everything", {}, { profile: null })).toBeNull();

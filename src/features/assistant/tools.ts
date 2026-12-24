@@ -5,51 +5,19 @@
 import { z } from "zod";
 import { routes } from "@/constants/routes";
 import { AREAS, findArea } from "@/mocks/areas";
-import { DEMO_PROFILE } from "@/mocks/seed";
-import type { ActionCard, ChatBlock, FinancialProfile, Toman } from "@/types";
 import { installment, monthsToSave, rentConversion, transactionCosts } from "./calculators";
-import { coursesBlock, marketBlock, matchAreas, powerBlock, scenarioBlock } from "./engine";
-
-export interface ToolContext {
-  profile: FinancialProfile | null;
-  /** A budget the user stated earlier in this conversation; it wins over the profile. */
-  stated?: { cash: Toman; gold: Toman };
-}
-
-interface ToolOutput {
-  blocks: ChatBlock[];
-  action?: ActionCard;
-}
-
-interface Tool<Args extends z.ZodType> {
-  title: string;
-  description: string;
-  /** Shown to users as something they can ask. */
-  example: string;
-  activity: string;
-  args: Args;
-  run: (args: z.infer<Args>, context: ToolContext) => ToolOutput;
-}
-
-const tool = <Args extends z.ZodType>(definition: Tool<Args>) => definition;
+import { CALCULATOR_TOOLS } from "./calculator-tools";
+import { coursesBlock, marketBlock, matchAreas, scenarioBlock } from "./engine";
+import { GUIDE_TOOLS } from "./guide-tools";
+import { budgetOf, GROUPS, power, tool, type Tool, type ToolContext, type ToolGroup, type ToolOutput } from "./tool-kit";
 
 const toman = z.number().min(0).describe("Toman");
 const slug = z.enum(AREAS.map((a) => a.slug) as [string, ...string[]]);
 
-export function budgetOf({ profile, stated }: ToolContext) {
-  const base = profile ?? DEMO_PROFILE;
-  if (!stated) return { profile: base, basis: profile ? ("profile" as const) : ("sample" as const) };
-  const own: FinancialProfile = { ...base, ...stated, currency: 0, convertible: stated.gold, reserve: 0, transactionCost: 0, loan: "none", loanAmount: 0 };
-  return { profile: own, basis: "stated" as const };
-}
+const CORE_TOOLS = {
 
-const power = (context: ToolContext) => {
-  const budget = budgetOf(context);
-  return { ...powerBlock(budget.profile, budget.basis), stated: context.stated };
-};
-
-export const TOOLS = {
   buying_power: tool({
+    group: "خرید و بودجه",
     title: "محاسبه قدرت خرید",
     description: "Buying power from stated money, or from the saved profile when no amount is given.",
     example: "۳ میلیارد نقد و ۲ میلیارد طلا دارم",
@@ -61,6 +29,7 @@ export const TOOLS = {
     }),
   }),
   find_areas: tool({
+    group: "محله و قیمت",
     title: "پیشنهاد محله",
     description: "Areas ranked against the user's buying power.",
     example: "کدام محله به بودجه‌ام می‌خورد؟",
@@ -75,6 +44,7 @@ export const TOOLS = {
     },
   }),
   compare_areas: tool({
+    group: "محله و قیمت",
     title: "مقایسه محله‌ها",
     description: "Side-by-side comparison of two areas; the two best matches when not named.",
     example: "سلسبیل و جیحون را مقایسه کن",
@@ -87,6 +57,7 @@ export const TOOLS = {
     },
   }),
   area_details: tool({
+    group: "محله و قیمت",
     title: "اطلاعات یک محله",
     description: "Price, access, services and limitations of one area.",
     example: "جیحون چطور است؟",
@@ -99,6 +70,7 @@ export const TOOLS = {
     },
   }),
   price_estimate: tool({
+    group: "محله و قیمت",
     title: "قیمت یک متراژ",
     description: "Cost of a home of a given size in each area (or one area) and the gap to the budget.",
     example: "۶۰ متر در سلسبیل چقدر می‌شود؟",
@@ -116,6 +88,7 @@ export const TOOLS = {
     },
   }),
   loan_calculator: tool({
+    group: "وام و اقساط",
     title: "قسط وام",
     description: "Monthly instalment of a loan. Rate and duration are assumptions unless the user gives them.",
     example: "قسط وام ۸۰۰ میلیون ۵ ساله با ۲۳ درصد",
@@ -127,6 +100,7 @@ export const TOOLS = {
     },
   }),
   savings_plan: tool({
+    group: "خرید و بودجه",
     title: "برنامه پس‌انداز",
     description: "Months of saving needed to reach a home of a given size, at today's prices.",
     example: "ماهی ۳۰ میلیون کنار بگذارم کی به ۷۰ متر می‌رسم؟",
@@ -140,6 +114,7 @@ export const TOOLS = {
     },
   }),
   rent_converter: tool({
+    group: "رهن، اجاره و سرمایه‌گذاری",
     title: "تبدیل رهن و اجاره",
     description: "Converts between deposit and monthly rent with a monthly conversion percent (3 unless given).",
     example: "رهن ۵۰۰ میلیون و اجاره ۱۰ میلیون را تبدیل کن",
@@ -148,6 +123,7 @@ export const TOOLS = {
     run: ({ deposit, rent, monthlyPercent }) => ({ blocks: [{ kind: "rent", deposit, rent, monthlyPercent, ...rentConversion(deposit, rent, monthlyPercent) }] }),
   }),
   transaction_costs: tool({
+    group: "خرید و بودجه",
     title: "هزینه‌های معامله",
     description: "Rough side costs of a purchase, using assumed percentages (not an official tariff).",
     example: "هزینه‌های معامله برای ۴ میلیارد",
@@ -159,6 +135,7 @@ export const TOOLS = {
     },
   }),
   scenarios: tool({
+    group: "رهن، اجاره و سرمایه‌گذاری",
     title: "سناریوی طلا و ارز",
     description: "Buying power when keeping, partly converting or fully converting gold and currency.",
     example: "طلا را نگه دارم یا ملک بخرم؟",
@@ -170,6 +147,7 @@ export const TOOLS = {
     }),
   }),
   market_rates: tool({
+    group: "رهن، اجاره و سرمایه‌گذاری",
     title: "نرخ طلا و ارز",
     description: "Sample market rates (not live).",
     example: "قیمت دلار و طلا چنده؟",
@@ -178,6 +156,7 @@ export const TOOLS = {
     run: () => ({ blocks: [marketBlock()], action: { title: "بازار طلا و ارز", description: "نرخ‌های نمونه، نه زنده", href: routes.market } }),
   }),
   visit_checklist: tool({
+    group: "بازدید و اسباب‌کشی",
     title: "چک‌لیست بازدید",
     description: "What to check when visiting a home and its documents.",
     example: "چک‌لیست بازدید خانه",
@@ -187,6 +166,8 @@ export const TOOLS = {
       blocks: [
         {
           kind: "checklist",
+          title: "چک‌لیست بازدید",
+          say: "این‌ها را موقع بازدید یکی‌یکی علامت بزن. اگر سند مشکوک بود، قبل از بیعانه با کارشناس حقوقی صحبت کن.",
           groups: [
             { title: "سند و حقوقی", items: ["سند و نام مالک", "استعلام رهن یا بازداشت", "پایان‌کار و تعداد واحدهای مجاز"] },
             { title: "ساختمان", items: ["سن بنا و اسکلت", "نم، ترک و وضعیت لوله‌ها", "پارکینگ، انباری و آسانسور در سند"] },
@@ -197,6 +178,7 @@ export const TOOLS = {
     }),
   }),
   courses: tool({
+    group: "پشتیبانی و آموزش",
     title: "آموزش‌ها",
     description: "Courses related to buying a home.",
     example: "چه آموزشی برای خرید اول دارید؟",
@@ -205,6 +187,7 @@ export const TOOLS = {
     run: () => ({ blocks: [coursesBlock()], action: { title: "آموزش‌های مرتبط", description: "نمونه رایگان دارد", href: routes.courses } }),
   }),
   human_consultant: tool({
+    group: "پشتیبانی و آموزش",
     title: "مشاور انسانی",
     description: "Hand over to a human consultant.",
     example: "می‌خواهم با کارشناس صحبت کنم",
@@ -213,6 +196,7 @@ export const TOOLS = {
     run: () => ({ blocks: [], action: { title: "درخواست مشاوره انسانی", description: "تعرفهٔ نمونه، پرداخت پس از هماهنگی", href: routes.consult } }),
   }),
   my_reports: tool({
+    group: "پشتیبانی و آموزش",
     title: "گزارش‌ها",
     description: "The user's comparison reports.",
     example: "گزارش کامل می‌خواهم",
@@ -221,6 +205,7 @@ export const TOOLS = {
     run: () => ({ blocks: [], action: { title: "گزارش‌های من", href: routes.reports } }),
   }),
   list_capabilities: tool({
+    group: "پشتیبانی و آموزش",
     title: "راهنما",
     description: "What the assistant can do, with example questions.",
     example: "چه کارهایی بلدی؟",
@@ -230,13 +215,15 @@ export const TOOLS = {
   }),
 };
 
-export type ToolName = keyof typeof TOOLS;
+export const TOOLS: Record<string, Tool> = { ...(CORE_TOOLS as unknown as Record<string, Tool>), ...CALCULATOR_TOOLS, ...GUIDE_TOOLS };
 
-function listed(): { title: string; example: string }[] {
-  const all: Record<string, { title: string; example: string }> = TOOLS;
-  return Object.entries(all)
+export type ToolName = string;
+
+function listed() {
+  return Object.entries(TOOLS)
     .filter(([name]) => name !== "list_capabilities")
-    .map(([, { title, example }]) => ({ title, example }));
+    .map(([, { group, title, example }]) => ({ group, title, example }))
+    .sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
 }
 
 export interface ToolCall {
@@ -244,17 +231,21 @@ export interface ToolCall {
   args: Record<string, unknown>;
 }
 
-/** Function-calling definitions for a language model. */
-export const toolDefinitions = () =>
-  Object.entries(TOOLS).map(([name, t]) => ({
-    type: "function" as const,
-    function: { name, description: t.description, parameters: z.toJSONSchema(t.args, { io: "input" }) },
-  }));
+/**
+ * Function-calling definitions for a language model. Every definition costs tokens on every request,
+ * so pass the groups that fit the question when you can.
+ */
+export const toolDefinitions = (groups?: ToolGroup[]) =>
+  Object.entries(TOOLS)
+    .filter(([, t]) => !groups || groups.includes(t.group))
+    .map(([name, t]) => ({
+      type: "function" as const,
+      function: { name, description: t.description, parameters: z.toJSONSchema(t.args, { io: "input" }) },
+    }));
 
 /** Runs a model's choice. Returns null for an unknown tool or invalid arguments — never trust them blindly. */
 export function runTool(name: string, args: unknown, context: ToolContext) {
-  if (!Object.hasOwn(TOOLS, name)) return null;
-  const selected = TOOLS[name as ToolName] as Tool<z.ZodType>;
-  const parsed = selected.args.safeParse(args);
-  return parsed.success ? { activity: selected.activity, ...selected.run(parsed.data, context) } : null;
+  const selected = Object.hasOwn(TOOLS, name) ? TOOLS[name]! : undefined;
+  const parsed = selected?.args.safeParse(args);
+  return selected && parsed?.success ? { activity: selected.activity, ...selected.run(parsed.data, context) } : null;
 }

@@ -419,7 +419,9 @@ await test("assistant tools: typed numbers, capabilities, loan, checklist", asyn
   };
   await button(page, "چه کارهایی بلدی؟").click();
   await done();
-  await page.getByRole("button", { name: /قسط وام ۸۰۰/ }).click();
+  await page.locator("summary", { hasText: "وام و اقساط" }).click();
+  await page.screenshot({ path: `${SHOTS}/chat-capabilities.png` });
+  await page.getByRole("button", { name: /قسط وام ۸۰۰ میلیون ۵ ساله/ }).click();
   await done();
   await see(page, "کل بازپرداخت");
   await ask("۴ میلیارد نقد دارم");

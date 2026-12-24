@@ -1,7 +1,7 @@
 /** Stand-in for the model's tool choice: picks tools and arguments from the words and numbers. */
 import { AREAS } from "@/mocks/areas";
 import { normalize, parseAmounts, parseBudget, parseMeters, parseMonths, parsePercent } from "./parse";
-import type { ToolCall, ToolName } from "./tools";
+import { TOOLS, type ToolCall, type ToolName } from "./tools";
 
 const call = (name: ToolName, args: Record<string, unknown> = {}): ToolCall => ({ name, args });
 const defined = (args: Record<string, unknown>) => Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
@@ -15,7 +15,10 @@ export function chooseTools(input: string): ToolCall[] {
   const meters = parseMeters(input);
   const near = (word: RegExp) => amounts.find((a) => word.test(a.before))?.value;
 
-  if (has("چه کار", "بلدی", "امکانات تو", "راهنما", "کمکم می")) return [call("list_capabilities")];
+  if (has("چه کار", "بلدی", "امکانات تو", "کمکم می")) return [call("list_capabilities")];
+  // The more specific tools carry their own trigger; they go before the general keywords below.
+  const specific = Object.entries(TOOLS).find(([, t]) => t.match?.test(text));
+  if (specific) return [call(specific[0], specific[1].parse?.(input) ?? {})];
   const monthly = near(/ماهی|ماهانه/);
   if (has("پس‌انداز", "کنار بگذارم") || (monthly && !has("اجاره", "رهن"))) {
     if (monthly) return [call("savings_plan", defined({ monthly, meters, area }))];
