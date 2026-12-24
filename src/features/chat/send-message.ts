@@ -47,7 +47,7 @@ async function reply(conversationId: string, text: string, event?: "profile-save
       } else {
         const actions = preferences.courseSuggestions ? chunk.actions : chunk.actions?.filter((a) => !a.href.startsWith("/courses"));
         const promo = event ? undefined : pickPromo(text, history, useAdminStore.getState().promo, preferences.courseSuggestions);
-        updateMessage(conversationId, id, { status: "done", activity: undefined, actions, suggestions: chunk.suggestions, promo });
+        updateMessage(conversationId, id, { status: "done", activity: undefined, actions, suggestions: chunk.suggestions, offline: chunk.offline, promo });
       }
     }
   } catch (error) {

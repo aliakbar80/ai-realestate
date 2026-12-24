@@ -1,4 +1,5 @@
 /** Single composition root: replace a mock here to plug in a real API. */
+import { ApiChatService } from "./api/chat-service";
 import { MockChatService } from "./mock/chat-service";
 import {
   mockAuthService,
@@ -10,7 +11,7 @@ import {
 import { MockVoiceService } from "./mock/voice-service";
 import type * as contracts from "./types";
 
-export const chatService: contracts.ChatService = new MockChatService();
+export const chatService: contracts.ChatService = new ApiChatService(new MockChatService());
 export const voiceService: contracts.VoiceService = new MockVoiceService();
 export const userProfileService: contracts.UserProfileService = mockUserProfileService;
 export const authService: contracts.AuthService = mockAuthService;

@@ -1,0 +1,58 @@
+import OpenAI from "openai";
+import { z } from "zod";
+import type { FinancialProfile } from "@/types";
+import { modelReply } from "@/services/server/model-chat";
+
+const money = z.number().min(0).max(1e15);
+const Body = z.object({
+  text: z.string().max(2000),
+  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(3000) })).max(8),
+  profile: z
+    .object({
+      goal: z.string(), city: z.string().max(100), district: z.string().max(100), propertyType: z.string(),
+      areaMin: money, areaMax: money, cash: money, gold: money, currency: money, convertible: money,
+      reserve: money, transactionCost: money, loan: z.enum(["none", "loan"]), loanAmount: money, constraints: z.string().max(1000),
+    })
+    .nullable(),
+  stated: z.object({ cash: money, gold: money }).optional(),
+  detailed: z.boolean().optional(),
+  event: z.literal("profile-saved").optional(),
+});
+
+/** Streams the model's reply as one JSON event per line. The API key never leaves the server. */
+export async function POST(request: Request) {
+  const apiKey = process.env.NVIDIA_API_KEY;
+  // Not an error for the browser: the chat falls back to the sample assistant.
+  if (!apiKey) return new Response(`${JSON.stringify({ type: "error", reason: "not-configured" })}\n`, { headers: { "Content-Type": "application/x-ndjson" } });
+  const body = Body.safeParse(await request.json().catch(() => null));
+  if (!body.success) return Response.json({ error: "invalid request" }, { status: 400 });
+
+  const client = new OpenAI({ apiKey, baseURL: process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1", timeout: 90_000, maxRetries: 0 });
+  const { profile, stated, ...rest } = body.data;
+  const events = modelReply(
+    client,
+    process.env.NVIDIA_MODEL || "nvidia/nemotron-3-ultra-550b-a55b",
+    { ...rest, context: { profile: profile as FinancialProfile | null, stated } },
+    request.signal,
+  );
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { value, done } = await events.next();
+        if (done) controller.close();
+        else controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
+      } catch (error) {
+        // Log the reason without the request, which holds the user's finances.
+        if (!request.signal.aborted) console.error("model request failed:", error instanceof Error ? error.message : error);
+        controller.enqueue(encoder.encode(`${JSON.stringify({ type: "error" })}\n`));
+        controller.close();
+      }
+    },
+    async cancel() {
+      await events.return(undefined);
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
+}

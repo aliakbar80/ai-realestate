@@ -215,6 +215,8 @@ const CORE_TOOLS = {
   }),
 };
 
+export const CORE_TOOL_NAMES = Object.keys(CORE_TOOLS);
+
 export const TOOLS: Record<string, Tool> = { ...(CORE_TOOLS as unknown as Record<string, Tool>), ...CALCULATOR_TOOLS, ...GUIDE_TOOLS };
 
 export type ToolName = string;

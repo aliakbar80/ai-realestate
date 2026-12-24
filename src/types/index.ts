@@ -60,6 +60,8 @@ export interface ChatMessage {
   parts?: MessagePart[];
   /** What the assistant is working on while streaming. */
   activity?: string;
+  /** The model was unreachable, so this is a sample reply. */
+  offline?: boolean;
   createdAt: string;
   source: "text" | "voice";
   actions?: ActionCard[];

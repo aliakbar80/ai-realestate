@@ -92,13 +92,16 @@ const INTROS: Partial<Record<ChatBlock["kind"], string>> = {
 const BASIS = { profile: "بر اساس پروفایل تو", sample: "در سناریوی نمونه", stated: "با عددی که گفتی" };
 
 /** A budget typed earlier stays in force until the saved profile changes. */
-function statedBefore(history: ChatMessage[], key: string) {
+export function statedBefore(history: ChatMessage[], key: string) {
   for (const message of history.toReversed()) {
     for (const part of (message.parts ?? []).toReversed()) {
       if (part.type === "block" && part.block.kind === "power") return part.block.stated && part.block.profileKey === key ? part.block.stated : undefined;
     }
   }
 }
+
+/** Follow-up questions that fit a result. */
+export const nextQuestions = (block: ChatBlock) => comment(block).next ?? ["چه کارهایی بلدی؟"];
 
 export function mockReply({ text, profile, event, history }: Pick<ChatRequest, "text" | "profile" | "event" | "history">): MockReply {
   const key = JSON.stringify(profile);
