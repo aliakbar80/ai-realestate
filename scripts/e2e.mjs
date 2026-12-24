@@ -349,11 +349,54 @@ await test("free chat stops at the limit, plan purchase returns to the same conv
   await page.screenshot({ path: `${SHOTS}/chat-paused.png` });
   await go(page, "/voice");
   assert.equal(await button(page, "شروع").isDisabled(), true);
-  await page.goto(chatUrl, { waitUntil: "networkidle" });
-  await link(page, "مشاهده و خرید اشتراک").click();
-  await button(page, "انتخاب (پرداخت آزمایشی)").first().click();
+  await button(page, "مشاهده و خرید اشتراک").click();
   await page.waitForURL(chatUrl);
+  await page.getByTestId("chat-panel").waitFor();
+  await button(page, "انتخاب (پرداخت آزمایشی)").first().click();
   await box.waitFor();
+  assert.equal(page.url(), chatUrl);
+});
+
+await test("action cards open inside the chat: intake, areas, course purchase", async (page) => {
+  await go(page, "/chat");
+  const box = page.getByLabel("پیام به ملک‌آرا");
+  const panel = page.getByTestId("chat-panel");
+  const ask = async (text) => {
+    await box.fill(text);
+    await box.press("Enter");
+    await button(page, "توقف پاسخ").waitFor();
+    await button(page, "توقف پاسخ").waitFor({ state: "detached" });
+  };
+  await ask("قدرت خرید");
+  const chatUrl = page.url();
+  await page.getByRole("button", { name: /بودجه‌ام را مشخص کنیم/ }).click();
+  await panel.getByRole("button", { name: "ادامه", exact: true }).click();
+  await panel.getByText("گام ۲ از ۳").waitFor();
+  await panel.getByLabel("نقدینگی (میلیون تومان)").fill("4000");
+  await panel.getByRole("button", { name: "ادامه", exact: true }).click();
+  await panel.getByRole("button", { name: "محاسبه قدرت خرید" }).click();
+  await panel.getByTestId("buying-power").waitFor();
+
+  await ask("کدام محله");
+  await page.getByRole("button", { name: /دیدن پیشنهاد مناطق/ }).click();
+  await panel.getByRole("link", { name: "جزئیات سلسبیل" }).click();
+  await panel.getByRole("button", { name: "ذخیره محله" }).waitFor();
+  await panel.getByRole("button", { name: "مرحله قبل" }).click();
+  await panel.getByRole("link", { name: "جزئیات سلسبیل" }).waitFor();
+
+  await ask("آموزش");
+  await page.getByRole("button", { name: /آموزش‌های مرتبط/ }).click();
+  await panel.getByRole("link", { name: /اولین خرید هوشمند/ }).click();
+  await panel.getByRole("button", { name: "خرید دوره" }).click();
+  await panel.getByRole("button", { name: "پرداخت آزمایشی" }).click();
+  await panel.getByText("پرداخت آزمایشی موفق بود").waitFor();
+  await page.screenshot({ path: `${SHOTS}/chat-inline-purchase.png` });
+  assert.equal(page.url(), chatUrl);
+  assert.equal(await panel.count(), 1);
+  await page.reload({ waitUntil: "networkidle" });
+  await panel.getByText("پرداخت آزمایشی موفق بود").waitFor();
+  await panel.getByRole("button", { name: "بستن" }).click();
+  await panel.waitFor({ state: "detached" });
 });
 
 await test("admin: separate shell; settings change the chat", async (page) => {

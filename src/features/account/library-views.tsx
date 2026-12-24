@@ -1,7 +1,6 @@
 "use client";
 
 import { Bell, FileText, Receipt } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Intro, Page } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
@@ -103,7 +102,6 @@ export function PlansView() {
   const current = useLibraryStore((s) => s.plan);
   const credits = useLibraryStore((s) => s.credits);
   const freeMessages = useAdminStore((s) => s.limit.freeMessages);
-  const router = useRouter();
   return (
     <Page title="اشتراک و اعتبار" back={routes.profile}>
       <Intro
@@ -130,9 +128,6 @@ export function PlansView() {
                   useLibraryStore.getState().choosePlan(plan);
                   useLibraryStore.getState().addOrder({ id: createId("ord"), title: `طرح ${plan.name}`, amount: plan.price, status: "paid", createdAt: new Date().toISOString() });
                   useUiStore.getState().showToast("طرح فعال شد (آزمایشی)");
-                  // Coming from a paused chat: go back to that same conversation.
-                  const chat = new URLSearchParams(window.location.search).get("chat");
-                  if (chat !== null) router.push(chat ? `${routes.chat}?c=${encodeURIComponent(chat)}` : routes.chat);
                 }}
               >
                 {active ? "تمدید آزمایشی" : "انتخاب (پرداخت آزمایشی)"}

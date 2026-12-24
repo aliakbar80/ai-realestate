@@ -17,6 +17,8 @@ import { faNumber } from "@/lib/format";
 import { useAdminStore } from "@/stores/admin-store";
 import { useChatStore } from "@/stores/chat-store";
 import { useUiStore } from "@/stores/ui-store";
+import { ChatPanel } from "./chat-panel";
+import { openPanel } from "./open-panel";
 import { currentQuota, useChatQuota } from "./quota";
 import { retryReply, sendMessage, stopReply } from "./send-message";
 
@@ -30,6 +32,9 @@ export function ChatView() {
   const messages = conversation?.messages ?? [];
   const last = messages.at(-1);
   const streaming = last?.status === "streaming";
+  const latestPanel = messages.findLast((m) => m.panel);
+  // Panels are not replies, so the suggestions of the last reply stay available.
+  const lastReply = messages.findLast((m) => !m.panel);
   const bottom = useRef<HTMLDivElement>(null);
   const quota = useChatQuota();
   const welcome = useAdminStore((s) => s.chatbot.welcome);
@@ -55,8 +60,18 @@ export function ChatView() {
   }, [hydrated, router]);
 
   useEffect(() => {
-    if (messages.length) bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, last?.text, last?.status]);
+    if (!messages.length) return;
+    // A newly opened screen is tall: show it from its top, not its end.
+    if (last?.panel) document.getElementById(`msg-${last.id}`)?.scrollIntoView({ block: "start" });
+    else bottom.current?.scrollIntoView({ block: "end" });
+  }, [messages.length, last?.id, last?.panel, last?.text, last?.status]);
+
+  const showPlans = () => {
+    if (conversation) return openPanel(conversation.id, routes.plans);
+    const newId = useChatStore.getState().createConversation();
+    router.replace(`${routes.chat}?c=${newId}`, { scroll: false });
+    openPanel(newId, routes.plans);
+  };
 
   const newChat = () => {
     router.push(routes.chat);
@@ -73,7 +88,7 @@ export function ChatView() {
       }
       footer={
         paused ? (
-          <QuotaPaused total={quota.total} conversationId={conversation?.id} />
+          <QuotaPaused total={quota.total} choosingPlan={latestPanel?.panel === routes.plans && !latestPanel.panelClosed} onShowPlans={showPlans} />
         ) : (
           <div className="space-y-2">
             {hydrated && quota.limited && quota.remaining > 0 && quota.remaining <= warnAt && (
@@ -81,7 +96,7 @@ export function ChatView() {
                 {faNumber(quota.remaining)} پیام رایگان باقی مانده است.
               </p>
             )}
-            {!streaming && last?.suggestions && <SuggestionChips items={last.suggestions} onPick={send} />}
+            {!streaming && lastReply?.suggestions && <SuggestionChips items={lastReply.suggestions} onPick={send} />}
             <Composer placeholder="بودجه یا سؤال بعدی را بنویس" onSend={send} streaming={streaming} onStop={() => conversation && stopReply(conversation.id)} />
           </div>
         )
@@ -102,9 +117,20 @@ export function ChatView() {
         <>
           {conversation && conversation.topic !== "گفتگوی تازه" && <Badge>{conversation.topic}</Badge>}
           <ol aria-label="پیام‌ها" aria-live="polite" aria-relevant="additions" className="space-y-4">
-            {messages.map((message) => (
-              <MessageBubble key={message.id} message={message} onRetry={() => conversation && retryReply(conversation.id, message.id)} />
-            ))}
+            {messages.map((message) =>
+              message.panel ? (
+                <li key={message.id} id={`msg-${message.id}`} className="scroll-mt-20">
+                  <ChatPanel conversationId={conversation!.id} message={message} latest={message.id === latestPanel?.id} />
+                </li>
+              ) : (
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  onRetry={() => retryReply(conversation!.id, message.id)}
+                  onOpen={(href) => openPanel(conversation!.id, href)}
+                />
+              ),
+            )}
           </ol>
           <div ref={bottom} className="scroll-mb-48" />
         </>

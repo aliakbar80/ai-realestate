@@ -35,7 +35,13 @@ function Typing() {
   );
 }
 
-export function MessageBubble({ message, onRetry }: { message: ChatMessage; onRetry: () => void }) {
+interface Props {
+  message: ChatMessage;
+  onRetry: () => void;
+  onOpen: (href: string) => void;
+}
+
+export function MessageBubble({ message, onRetry, onOpen }: Props) {
   const [copied, setCopied] = useState(false);
   const showToast = useUiStore((s) => s.showToast);
   const isUser = message.role === "user";
@@ -78,7 +84,7 @@ export function MessageBubble({ message, onRetry }: { message: ChatMessage; onRe
         <ul className="space-y-2">
           {message.actions.map((action) => (
             <li key={action.href + action.title}>
-              <ListRow href={action.href} title={action.title} subtitle={action.description} />
+              <ListRow onClick={() => onOpen(action.href)} title={action.title} subtitle={action.description} />
             </li>
           ))}
         </ul>
