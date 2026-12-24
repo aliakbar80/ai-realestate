@@ -6,6 +6,7 @@ import { useChatStore } from "@/stores/chat-store";
 import { useLibraryStore } from "@/stores/library-store";
 import { useUiStore } from "@/stores/ui-store";
 import { useUserStore } from "@/stores/user-store";
+import type { MessagePart } from "@/types";
 import { pickPromo } from "./promo";
 import { currentQuota } from "./quota";
 
@@ -16,7 +17,7 @@ export function stopReply(conversationId: string) {
   controllers.get(conversationId)?.abort();
 }
 
-async function reply(conversationId: string, text: string) {
+async function reply(conversationId: string, text: string, event?: "profile-saved") {
   const store = useChatStore.getState();
   const history = store.conversations.find((c) => c.id === conversationId)?.messages ?? [];
   const id = createId("msg");
@@ -24,23 +25,33 @@ async function reply(conversationId: string, text: string) {
   controllers.set(conversationId, controller);
   store.addMessage(conversationId, { id, role: "assistant", text: "", createdAt: new Date().toISOString(), source: "text", status: "streaming" });
 
-  let answer = "";
+  let parts: MessagePart[] = [];
+  const show = (next: MessagePart[]) => {
+    parts = next;
+    const answer = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
+    useChatStore.getState().updateMessage(conversationId, id, { parts, text: answer, activity: undefined });
+  };
   try {
     const { profile, preferences } = useUserStore.getState();
-    const request = { conversationId, history, text, profile, answerStyle: preferences.answerStyle };
-    for await (const event of chatService.streamReply(request, controller.signal)) {
+    const request = { conversationId, history, text, profile, answerStyle: preferences.answerStyle, event };
+    for await (const chunk of chatService.streamReply(request, controller.signal)) {
       const { updateMessage } = useChatStore.getState();
-      if (event.type === "delta") {
-        answer += event.text;
-        updateMessage(conversationId, id, { text: answer });
+      if (chunk.type === "activity") {
+        updateMessage(conversationId, id, { activity: chunk.label });
+      } else if (chunk.type === "block") {
+        if (chunk.block.kind === "courses" && !preferences.courseSuggestions) continue;
+        show([...parts, { type: "block", block: chunk.block }]);
+      } else if (chunk.type === "delta") {
+        const last = parts.at(-1);
+        show(last?.type === "text" ? [...parts.slice(0, -1), { type: "text", text: last.text + chunk.text }] : [...parts, { type: "text", text: chunk.text }]);
       } else {
-        const actions = preferences.courseSuggestions ? event.actions : event.actions?.filter((a) => !a.href.startsWith("/courses"));
-        const promo = pickPromo(text, history, useAdminStore.getState().promo, preferences.courseSuggestions);
-        updateMessage(conversationId, id, { status: "done", actions, suggestions: event.suggestions, promo });
+        const actions = preferences.courseSuggestions ? chunk.actions : chunk.actions?.filter((a) => !a.href.startsWith("/courses"));
+        const promo = event ? undefined : pickPromo(text, history, useAdminStore.getState().promo, preferences.courseSuggestions);
+        updateMessage(conversationId, id, { status: "done", activity: undefined, actions, suggestions: chunk.suggestions, promo });
       }
     }
   } catch (error) {
-    useChatStore.getState().updateMessage(conversationId, id, { status: isAbortError(error) ? "stopped" : "error" });
+    useChatStore.getState().updateMessage(conversationId, id, { activity: undefined, status: isAbortError(error) ? "stopped" : "error" });
   } finally {
     controllers.delete(conversationId);
   }
@@ -63,6 +74,12 @@ export function sendMessage(conversationId: string, raw: string) {
   });
   void reply(conversationId, text);
   return true;
+}
+
+/** Comments on something the user just did. It isn't a user message, so it doesn't use the quota. */
+export function followUp(conversationId: string, event: "profile-saved") {
+  if (controllers.has(conversationId) || !useAdminStore.getState().chatbot.active) return;
+  void reply(conversationId, "", event);
 }
 
 /** Re-runs the reply for a failed assistant message. */

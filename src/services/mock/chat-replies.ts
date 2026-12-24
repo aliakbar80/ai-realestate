@@ -1,84 +1,109 @@
 import { routes } from "@/constants/routes";
-import { areaRange, calculateBuyingPower } from "@/features/finance/buying-power";
+import { coursesBlock, detectIntent, marketBlock, matchAreas, powerBlock, scenarioBlock } from "@/features/assistant/engine";
 import { faNumber, money } from "@/lib/format";
-import { AREAS } from "@/mocks/areas";
 import { DEMO_PROFILE } from "@/mocks/seed";
-import type { ActionCard, FinancialProfile } from "@/types";
+import type { ActionCard, AreaMatch, ChatBlock } from "@/types";
+import type { ChatRequest } from "../types";
+
+export type ReplyStep = { text: string } | { block: ChatBlock; activity: string };
 
 export interface MockReply {
-  text: string;
+  steps: ReplyStep[];
   actions?: ActionCard[];
   suggestions?: string[];
 }
 
-const has = (text: string, ...words: string[]) => words.some((w) => text.includes(w));
+const size = (a: AreaMatch) => `${faNumber(a.sizeMin)} تا ${faNumber(a.sizeMax)} متر`;
 
-/** Keyword-based sample replies. A real ChatService replaces this file entirely. */
-export function mockReply(input: string, profile: FinancialProfile | null): MockReply {
+/** The analysis a model would write about the computed areas. */
+function areasAnalysis(items: AreaMatch[], areaMin: number) {
+  const fitting = items.filter((a) => a.fits);
+  const [first, second] = fitting;
+  if (!first) return `با این بودجه هیچ‌کدام از این محله‌ها به حداقل ${faNumber(areaMin)} متر نمی‌رسد. پیشنهاد من: تبدیل بخش بیشتری از دارایی، وام، یا متراژ کمتر را بررسی کنیم.`;
+  const other = second ? ` ${second.name} گزینهٔ دوم است (${size(second)}).` : "";
+  return `تحلیل من: ${first.name} را اول بررسی کن؛ با بودجهٔ تو حدود ${size(first)} می‌شود.${other} نکتهٔ مهم ${first.name}: ${first.limitation}`;
+}
+
+/**
+ * Stand-in for the model. It reads the numbers computed by the app and comments on them.
+ * A real ChatService replaces this file; `features/assistant/engine.ts` stays.
+ */
+export function mockReply(request: Pick<ChatRequest, "text" | "profile" | "event">): MockReply {
+  const { profile, event } = request;
   const p = profile ?? DEMO_PROFILE;
-  const power = calculateBuyingPower(p);
+  const power = powerBlock(p, !profile);
   const basis = profile ? "بر اساس پروفایل تو" : "در سناریوی نمونه";
-  const text = input.replace(/ي/g, "ی").replace(/ك/g, "ک");
+  const areas = matchAreas(power.power, p.areaMin);
+  const areasStep: ReplyStep = { activity: "در حال سنجیدن محله‌ها با بودجه…", block: { kind: "areas", areaMin: p.areaMin, items: areas } };
+  const powerStep: ReplyStep = { activity: "در حال محاسبهٔ قدرت خرید…", block: power };
+  const compareAction = { title: "مقایسه کامل محله‌ها", description: "قیمت، متراژ و دسترسی", href: routes.compare };
 
-  if (has(text, "مقایسه")) {
+  if (event === "profile-saved") {
     return {
-      text: "با بودجهٔ یکسان، سلسبیل دسترسی بهتری دارد و جیحون متراژ کمی بیشتری می‌دهد. جدول مقایسه را ببین.",
-      actions: [{ title: "مقایسه سلسبیل و جیحون", description: "قیمت، متراژ و دسترسی", href: routes.compare }],
-      suggestions: ["ریسک‌های سلسبیل چیست؟", "گزارش کامل می‌خواهم"],
-    };
-  }
-  if (has(text, "محله", "منطقه", "کجا", "هم‌بودجه")) {
-    const [first] = AREAS;
-    const range = first ? areaRange(power.power, first.pricePerMeterMin, first.pricePerMeterMax) : { min: 0, max: 0 };
-    return {
-      text: `${basis} با سقف ${money(power.power)}، سلسبیل (حدود ${faNumber(range.min)} تا ${faNumber(range.max)} متر) و جیحون برای بررسی مناسب‌اند. این‌ها داده نمایشی‌اند.`,
+      steps: [{ text: "اطلاعاتت را گرفتم. اول حساب کنیم واقعاً چقدر می‌توانی خرج خرید کنی:" }, powerStep, areasStep, { text: `${areasAnalysis(areas, p.areaMin)}\n\nقدم بعدی: دو گزینهٔ اول را کنار هم مقایسه کنیم؟` }],
       actions: [{ title: "دیدن پیشنهاد مناطق", description: "با دلیل، محدودیت و منبع", href: routes.areas }],
-      suggestions: ["سلسبیل و جیحون را مقایسه کن", "چطور محله را قبل از بازدید ارزیابی کنیم؟"],
+      suggestions: ["محله‌ها را مقایسه کن", "طلا را نگه دارم یا ملک بخرم؟"],
     };
   }
-  if (has(text, "ارزیابی", "آموزش", "دوره", "یاد")) {
-    return {
-      text: "قبل از بازدید سه چیز را روشن کن: سقف واقعی خرید، دسترسی روزمره و وضعیت سند و سن بنا. یک جلسه رایگان هم دربارهٔ همین داریم.",
-      actions: [{ title: "آموزش‌های مرتبط", description: "نمونه رایگان دارد", href: routes.courses }],
-      suggestions: ["قدرت خرید من چقدر است؟"],
-    };
+
+  switch (detectIntent(request.text)) {
+    case "compare":
+      return {
+        steps: [{ text: `${basis} دو گزینهٔ اول را کنار هم گذاشتم:` }, { activity: "در حال مقایسه…", block: { kind: "compare", items: areas.slice(0, 2) } }, { text: `تحلیل من: اگر دسترسی مهم‌تر است ${areas[0]!.name}، و اگر متراژ بیشتر می‌خواهی ${areas[1]!.name}. قبل از تصمیم، سند و سن بنا را در بازدید بررسی کن.` }],
+        actions: [compareAction],
+        suggestions: ["چطور محله را قبل از بازدید ارزیابی کنیم؟", "گزارش کامل می‌خواهم"],
+      };
+    case "areas":
+      return {
+        steps: [{ text: `${basis} سقف خرید ${money(power.power)} است. محله‌ها را با همین عدد سنجیدم:` }, areasStep, { text: `${areasAnalysis(areas, p.areaMin)}\n\nقدم بعدی: مقایسهٔ دو گزینهٔ اول.` }],
+        actions: [{ title: "دیدن پیشنهاد مناطق", description: "با دلیل، محدودیت و منبع", href: routes.areas }],
+        suggestions: ["محله‌ها را مقایسه کن", "چطور محله را قبل از بازدید ارزیابی کنیم؟"],
+      };
+    case "power":
+      return {
+        steps: [
+          { text: `${basis} قدرت خریدت را حساب کردم:` },
+          powerStep,
+          { text: `تحلیل من: کل دارایی ${money(power.totalAssets)} است، ولی پول قابل خرید حدود ${money(power.power)} می‌شود. ${profile ? "قدم بعدی: محله‌های متناسب با این عدد را ببینیم." : "برای پیشنهاد دقیق بگو چه بخشی از طلا را حاضری تبدیل کنی."}` },
+        ],
+        actions: [{ title: "بودجه‌ام را مشخص کنیم", description: "گام‌های کوتاه، داخل گفتگو", href: routes.intake }],
+        suggestions: ["کدام محله به بودجه‌ام می‌خورد؟", "طلا را نگه دارم یا ملک بخرم؟"],
+      };
+    case "market": {
+      const block = scenarioBlock(p);
+      const [keep, , all] = block.rows;
+      return {
+        steps: [
+          { text: "سه حالت را برایت حساب کردم:" },
+          { activity: "در حال ساختن سناریوها…", block },
+          { activity: "در حال خواندن نرخ‌ها…", block: marketBlock() },
+          { text: `تحلیل من: تبدیل همهٔ طلا و ارز ${money(all!.power - keep!.power)} به توان خرید اضافه می‌کند، اما پشتوانهٔ نقدشوندگی‌ات کم می‌شود. سود هیچ‌کدام تضمین‌شده نیست؛ اگر افق خریدت نزدیک است، تبدیل مرحله‌ای را بررسی کن.` },
+        ],
+        actions: [{ title: "سناریوی تبدیل دارایی", description: "خودت مقدارها را تغییر بده", href: routes.scenario }],
+        suggestions: ["کدام محله به بودجه‌ام می‌خورد؟"],
+      };
+    }
+    case "courses":
+      return {
+        steps: [{ text: "قبل از بازدید سه چیز را روشن کن: سقف واقعی خرید، دسترسی روزمره و وضعیت سند و سن بنا. اگر بخواهی آموزش کوتاهش هم هست." }, { activity: "در حال پیدا کردن آموزش‌ها…", block: coursesBlock() }],
+        actions: [{ title: "آموزش‌های مرتبط", description: "نمونه رایگان دارد", href: routes.courses }],
+        suggestions: ["قدرت خرید من چقدر است؟"],
+      };
+    case "consult":
+      return {
+        steps: [{ text: "می‌توانی خلاصهٔ گفتگو را مرور کنی و فقط با تأیید خودت برای کارشناس بفرستی." }],
+        actions: [{ title: "درخواست مشاوره انسانی", description: "تعرفهٔ نمونه، پرداخت پس از هماهنگی", href: routes.consult }],
+      };
+    case "report":
+      return {
+        steps: [{ text: "گزارش مقایسه را می‌توانی از بخش گزارش‌ها ببینی؛ هزینهٔ اعتبار پیش از تهیه نمایش داده می‌شود." }],
+        actions: [{ title: "گزارش‌های من", href: routes.reports }],
+      };
+    default:
+      return {
+        steps: [{ text: "در خدمتم. بودجه، شهر یا محلهٔ موردنظر و هدفت از خرید را بگو تا قدم‌به‌قدم جلو برویم." }],
+        actions: [{ title: "شناخت مالی در سه گام", href: routes.intake }],
+        suggestions: ["قدرت خرید من چقدر است؟", "کدام محله به بودجه‌ام می‌خورد؟", "طلا را نگه دارم یا ملک بخرم؟"],
+      };
   }
-  // A statement of one's budget ("۵ میلیارد دارم، بخشی طلاست") is about buying power, not the market.
-  if (!has(text, "میلیارد") && has(text, "طلا", "دلار", "ارز", "سکه", "بازار")) {
-    return {
-      text: "تصمیم تبدیل طلا به ملک به افق زمانی و ذخیرهٔ اضطراری بستگی دارد و سود هیچ‌کدام تضمین‌شده نیست. اول سناریوها را کنار هم بگذاریم.",
-      actions: [
-        { title: "بازار طلا و ارز", description: "نرخ‌های نمونه، نه زنده", href: routes.market },
-        { title: "سناریوی تبدیل دارایی", description: "تحلیل اگر / آنگاه", href: routes.scenario },
-      ],
-      suggestions: ["اگر طلا را نفروشم چه می‌شود؟"],
-    };
-  }
-  if (has(text, "کارشناس", "مشاور انسانی", "تماس")) {
-    return {
-      text: "می‌توانی خلاصهٔ گفتگو را مرور کنی و فقط با تأیید خودت برای کارشناس بفرستی.",
-      actions: [{ title: "درخواست مشاوره انسانی", description: "تعرفهٔ نمونه، پرداخت پس از هماهنگی", href: routes.consult }],
-    };
-  }
-  if (has(text, "گزارش")) {
-    return {
-      text: "گزارش مقایسه را می‌توانی از بخش گزارش‌ها ببینی؛ هزینهٔ اعتبار پیش از تهیه نمایش داده می‌شود.",
-      actions: [{ title: "گزارش‌های من", href: routes.reports }],
-    };
-  }
-  if (has(text, "قدرت خرید", "بودجه", "سرمایه", "میلیارد", "دارم", "ذخیره", "وام")) {
-    return {
-      text: `${basis}، کل دارایی ${money(power.totalAssets)} است ولی پول قابل خرید پس از ${money(power.deductions)} ذخیره و هزینه حدود ${money(power.power)} می‌شود. ${profile ? "می‌خواهی اعداد را ویرایش کنیم؟" : "برای پیشنهاد دقیق باید تفاوت کل دارایی و پول قابل خرید را بدانم. چه بخشی از طلا را حاضری تبدیل کنی؟"}`,
-      actions: [
-        { title: "بودجه‌ام را مشخص کنیم", description: "گام‌های کوتاه، داخل گفتگو", href: routes.intake },
-        ...(profile ? [{ title: "خلاصه قدرت خرید", href: routes.power }] : []),
-      ],
-      suggestions: ["کدام محله به بودجه‌ام می‌خورد؟", "طلا را نگه دارم یا ملک بخرم؟"],
-    };
-  }
-  return {
-    text: "در خدمتم. بودجه، شهر یا محلهٔ موردنظر و هدفت از خرید را بگو تا قدم‌به‌قدم جلو برویم.",
-    actions: [{ title: "شناخت مالی در سه گام", href: routes.intake }],
-    suggestions: ["قدرت خرید من چقدر است؟", "کدام محله به بودجه‌ام می‌خورد؟", "طلا را نگه دارم یا ملک بخرم؟"],
-  };
 }

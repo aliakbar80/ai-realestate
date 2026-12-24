@@ -11,6 +11,30 @@ export interface ActionCard {
   href: string;
 }
 
+export interface AreaMatch {
+  slug: string;
+  name: string;
+  sizeMin: number;
+  sizeMax: number;
+  price: string;
+  metro: string;
+  limitation: string;
+  confidence: string;
+  /** Whether the budget reaches the smallest size the user accepts. */
+  fits: boolean;
+}
+
+/** Data computed by the app and drawn inside a reply. No model tokens are spent on it. */
+export type ChatBlock =
+  | { kind: "power"; totalAssets: Toman; reserved: Toman; loan: Toman; power: Toman; sample: boolean }
+  | { kind: "areas"; areaMin: number; items: AreaMatch[] }
+  | { kind: "compare"; items: AreaMatch[] }
+  | { kind: "scenarios"; area: string; rows: { label: string; power: Toman; sizeMin: number; sizeMax: number }[] }
+  | { kind: "market"; rates: MarketRate[] }
+  | { kind: "courses"; items: { slug: string; title: string; price: Toman; freeLessons: number }[] };
+
+export type MessagePart = { type: "text"; text: string } | { type: "block"; block: ChatBlock };
+
 /** Sponsored card that links to a course on the provider's own site. */
 export interface CoursePromo {
   title: string;
@@ -23,6 +47,10 @@ export interface ChatMessage {
   id: string;
   role: MessageRole;
   text: string;
+  /** Text and computed blocks in the order they arrived. `text` keeps the plain text of all of it. */
+  parts?: MessagePart[];
+  /** What the assistant is working on while streaming. */
+  activity?: string;
   createdAt: string;
   source: "text" | "voice";
   actions?: ActionCard[];
