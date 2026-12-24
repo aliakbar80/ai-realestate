@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState, Skeleton } from "@/components/ui/states";
 import { routes } from "@/constants/routes";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { stopSpeaking } from "@/lib/speech/speaker";
 import { faNumber } from "@/lib/format";
 import { useAdminStore } from "@/stores/admin-store";
 import { useChatStore } from "@/stores/chat-store";
@@ -41,23 +42,27 @@ export function ChatView() {
   const warnAt = useAdminStore((s) => s.limit.warnAt);
   const paused = hydrated && quota.exhausted && !streaming;
 
-  const send = (text: string) => {
-    if (conversation) return sendMessage(conversation.id, text);
+  const send = (text: string, options?: { voice: boolean }) => {
+    if (conversation) return sendMessage(conversation.id, text, options);
     if (currentQuota().exhausted || !useAdminStore.getState().chatbot.active) return sendMessage("", text);
     const newId = useChatStore.getState().createConversation();
     router.replace(`${routes.chat}?c=${newId}`, { scroll: false });
-    return sendMessage(newId, text);
+    return sendMessage(newId, text, options);
   };
 
   // A prompt typed on another screen (home composer, suggestion) starts a new conversation.
   useEffect(() => {
     if (!hydrated) return;
-    const prompt = useUiStore.getState().takePendingPrompt();
+    const { pendingVoice: voice, takePendingPrompt } = useUiStore.getState();
+    const prompt = takePendingPrompt();
     if (!prompt || currentQuota().exhausted || !useAdminStore.getState().chatbot.active) return;
     const newId = useChatStore.getState().createConversation();
     router.replace(`${routes.chat}?c=${newId}`, { scroll: false });
-    sendMessage(newId, prompt);
+    sendMessage(newId, prompt, { voice });
   }, [hydrated, router]);
+
+  // Leaving the chat silences it (the check skips React's development re-mount).
+  useEffect(() => () => queueMicrotask(() => window.location.pathname !== routes.chat && stopSpeaking()), []);
 
   useEffect(() => {
     if (!messages.length) return;

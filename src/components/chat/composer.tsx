@@ -1,15 +1,18 @@
 "use client";
 
 import { ArrowUp, Mic, Square } from "lucide-react";
-import Link from "next/link";
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { routes } from "@/constants/routes";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { cn } from "@/lib/cn";
+import { dictate, type Dictation } from "@/lib/speech/dictation";
+import { stopSpeaking, unlockAudio } from "@/lib/speech/speaker";
+import { useUiStore } from "@/stores/ui-store";
 
 const MAX_LENGTH = 1000;
 
 interface Props {
   placeholder: string;
-  onSend: (text: string) => boolean;
+  /** `voice` means it was spoken, so the reply should be read aloud. */
+  onSend: (text: string, options?: { voice: boolean }) => boolean;
   streaming?: boolean;
   onStop?: () => void;
 }
@@ -33,6 +36,33 @@ export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
     ref.current?.focus();
   };
 
+  const [listening, setListening] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const microphone = useRef<Dictation>(null);
+  useEffect(() => () => microphone.current?.abort(), []);
+
+  const toggleMic = () => {
+    if (listening) return microphone.current?.stop();
+    unlockAudio();
+    stopSpeaking(); // don't record our own voice
+    const show = (text: string) => {
+      setValue(text.slice(0, MAX_LENGTH));
+      requestAnimationFrame(resize);
+    };
+    microphone.current = dictate({
+      onText: show,
+      onProcessing: () => setProcessing(true),
+      onEnd: (text) => {
+        setListening(false);
+        setProcessing(false);
+        if (text && onSend(text.slice(0, MAX_LENGTH), { voice: true })) show("");
+      },
+      onError: (message) => useUiStore.getState().showToast(message),
+    });
+    if (microphone.current) setListening(true);
+    else useUiStore.getState().showToast("این مرورگر ضبط صدا ندارد؛ پیامت را بنویس.");
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
     // Enter sends, Shift+Enter adds a line; never interrupt IME composition.
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
@@ -40,9 +70,16 @@ export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
 
   return (
     <form onSubmit={submit} className="flex items-end gap-2 rounded-card border border-line bg-surface p-1.5 focus-within:border-primary">
-      <Link href={routes.voice} aria-label="شروع گفتگوی صوتی" className="grid size-11 shrink-0 place-items-center rounded-control bg-primary-soft text-primary-text">
+      <button
+        type="button"
+        onClick={toggleMic}
+        disabled={streaming || processing}
+        aria-label={listening ? "پایان صحبت و ارسال" : "صحبت کن"}
+        aria-pressed={listening}
+        className={cn("grid size-11 shrink-0 place-items-center rounded-control disabled:opacity-40", listening ? "animate-pulse bg-danger-soft text-danger" : "bg-primary-soft text-primary-text")}
+      >
         <Mic size={19} aria-hidden />
-      </Link>
+      </button>
       <label className="flex-1">
         <span className="sr-only">پیام به ملک‌آرا</span>
         <textarea
@@ -50,7 +87,7 @@ export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
           rows={1}
           value={value}
           maxLength={MAX_LENGTH}
-          placeholder={placeholder}
+          placeholder={processing ? "دارم صدایت را به متن تبدیل می‌کنم…" : listening ? "دارم گوش می‌دهم…" : placeholder}
           onChange={(e) => {
             setValue(e.target.value);
             resize();

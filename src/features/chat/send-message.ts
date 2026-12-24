@@ -1,4 +1,5 @@
 import { isAbortError } from "@/lib/delay";
+import { createSpeaker, stopSpeaking } from "@/lib/speech/speaker";
 import { createId } from "@/lib/id";
 import { chatService } from "@/services";
 import { useAdminStore } from "@/stores/admin-store";
@@ -15,15 +16,18 @@ const controllers = new Map<string, AbortController>();
 
 export function stopReply(conversationId: string) {
   controllers.get(conversationId)?.abort();
+  stopSpeaking();
 }
 
-async function reply(conversationId: string, text: string, event?: "profile-saved") {
+async function reply(conversationId: string, text: string, event?: "profile-saved", voice = false) {
   const store = useChatStore.getState();
   const history = store.conversations.find((c) => c.id === conversationId)?.messages ?? [];
   const id = createId("msg");
   const controller = new AbortController();
   controllers.set(conversationId, controller);
-  store.addMessage(conversationId, { id, role: "assistant", text: "", createdAt: new Date().toISOString(), source: "text", status: "streaming" });
+  store.addMessage(conversationId, { id, role: "assistant", text: "", createdAt: new Date().toISOString(), source: voice ? "voice" : "text", status: "streaming" });
+  // Read aloud sentence by sentence while the text is still arriving.
+  const speaker = voice ? createSpeaker(id) : null;
 
   let parts: MessagePart[] = [];
   const show = (next: MessagePart[]) => {
@@ -40,39 +44,44 @@ async function reply(conversationId: string, text: string, event?: "profile-save
         updateMessage(conversationId, id, { activity: chunk.label });
       } else if (chunk.type === "block") {
         if (chunk.block.kind === "courses" && !preferences.courseSuggestions) continue;
+        speaker?.flush();
         show([...parts, { type: "block", block: chunk.block }]);
       } else if (chunk.type === "delta") {
+        speaker?.push(chunk.text);
         const last = parts.at(-1);
         show(last?.type === "text" ? [...parts.slice(0, -1), { type: "text", text: last.text + chunk.text }] : [...parts, { type: "text", text: chunk.text }]);
       } else {
+        speaker?.finish();
         const actions = preferences.courseSuggestions ? chunk.actions : chunk.actions?.filter((a) => !a.href.startsWith("/courses"));
         const promo = event ? undefined : pickPromo(text, history, useAdminStore.getState().promo, preferences.courseSuggestions);
         updateMessage(conversationId, id, { status: "done", activity: undefined, actions, suggestions: chunk.suggestions, offline: chunk.offline, promo });
       }
     }
   } catch (error) {
+    if (speaker) stopSpeaking();
     useChatStore.getState().updateMessage(conversationId, id, { activity: undefined, status: isAbortError(error) ? "stopped" : "error" });
   } finally {
     controllers.delete(conversationId);
   }
 }
 
-export function sendMessage(conversationId: string, raw: string) {
+export function sendMessage(conversationId: string, raw: string, { voice = false } = {}) {
   const text = raw.trim();
   if (!text || controllers.has(conversationId) || currentQuota().exhausted) return false;
   if (!useAdminStore.getState().chatbot.active) {
     useUiStore.getState().showToast("دستیار فعلاً غیرفعال است.");
     return false;
   }
+  stopSpeaking();
   useLibraryStore.getState().countMessage();
   useChatStore.getState().addMessage(conversationId, {
     id: createId("msg"),
     role: "user",
     text,
     createdAt: new Date().toISOString(),
-    source: "text",
+    source: voice ? "voice" : "text",
   });
-  void reply(conversationId, text);
+  void reply(conversationId, text, undefined, voice);
   return true;
 }
 

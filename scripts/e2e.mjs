@@ -433,6 +433,91 @@ await test("assistant tools: typed numbers, capabilities, loan, checklist", asyn
   await page.getByLabel("سند و نام مالک").check();
 });
 
+await test("speak in the chat: words are transcribed, the reply is written and read aloud", async (page) => {
+  // Headless Chromium has no real recognition or Persian voice, so both are stand-ins.
+  await page.addInitScript(() => {
+    window.spoken = [];
+    window.webkitSpeechRecognition = window.SpeechRecognition = class {
+      start() {
+        setTimeout(() => {
+          this.onresult({ results: [[{ transcript: "کدام محله به بودجه‌ام می‌خورد؟" }]] });
+          this.onend();
+        }, 200);
+      }
+      stop() {}
+      abort() {}
+    };
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [{ lang: "fa-IR" }],
+        speak: (u) => {
+          if (u.text) window.spoken.push(u.text);
+          setTimeout(() => u.onend?.(), 50);
+        },
+        cancel() {},
+      },
+    });
+  });
+  await go(page, "/chat");
+  const chatOnly = page.url();
+  await button(page, "صحبت کن").click();
+  await see(page, "محله‌ها با بودجهٔ تو");
+  await button(page, "توقف پاسخ").waitFor({ state: "detached" });
+  await page.waitForFunction(() => window.spoken.join(" ").includes("قدم بعدی"));
+  assert.match(await page.evaluate(() => window.spoken.join(" ")), /تحلیل من/);
+  assert.equal(new URL(page.url()).pathname, new URL(chatOnly).pathname);
+  await button(page, "پخش صوتی").last().click();
+  await page.waitForFunction(() => window.spoken.length > 2);
+});
+
+await test("without Persian support in the browser: the voice is recorded, transcribed and the reply played", async (page) => {
+  // Acts like Safari/Firefox with no Persian voice; microphone and our two voice routes are stand-ins.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "vendor", { get: () => "Apple Computer, Inc." });
+    Object.defineProperty(window, "speechSynthesis", { value: undefined });
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class {
+      mimeType = "audio/mp4";
+      state = "inactive";
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable({ data: new Blob(["sound"]) });
+        this.onstop();
+      }
+    };
+  });
+  let spoken = 0;
+  await page.route("**/api/transcribe", (route) => route.fulfill({ json: { text: "کدام محله به بودجه‌ام می‌خورد؟" } }));
+  await page.route("**/api/speech", (route) => {
+    spoken += 1;
+    // 0.1 s of silence as a real WAV file.
+    const wav = Buffer.alloc(1644);
+    wav.write("RIFF", 0);
+    wav.writeUInt32LE(1636, 4);
+    wav.write("WAVEfmt ", 8);
+    [[16, 16], [24, 8000], [28, 16000], [40, 1600]].forEach(([at, value]) => wav.writeUInt32LE(value, at));
+    [[20, 1], [22, 1], [32, 2], [34, 16]].forEach(([at, value]) => wav.writeUInt16LE(value, at));
+    wav.write("data", 36);
+    return route.fulfill({ contentType: "audio/wav", body: wav });
+  });
+  await go(page, "/chat");
+  await button(page, "صحبت کن").click();
+  await button(page, "پایان صحبت و ارسال").click();
+  await see(page, "محله‌ها با بودجهٔ تو");
+  await button(page, "توقف پاسخ").waitFor({ state: "detached" });
+  await button(page, "توقف صدا").waitFor({ state: "detached" });
+  assert.ok(spoken > 0);
+  assert.equal(await page.getByText("پخش صدای فارسی ممکن نشد").count(), 0);
+});
+
 await test("admin: separate shell; settings change the chat", async (page) => {
   await go(page, "/admin");
   assert.equal(await page.getByRole("navigation", { name: "ناوبری اصلی" }).count(), 0);
