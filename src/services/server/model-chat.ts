@@ -65,12 +65,9 @@ export async function* modelReply(client: OpenAI, model: string, request: ModelR
         messages,
         tools,
         tool_choice: toolChoice,
-        temperature: 1,
-        top_p: 0.95,
-        max_tokens: 16384,
+        temperature: 0.6,
+        max_tokens: 4000,
         stream: true,
-        // NVIDIA extension, not part of the OpenAI types.
-        ...{ chat_template_kwargs: { enable_thinking: true } },
       },
       { signal },
     );
