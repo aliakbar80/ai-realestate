@@ -21,17 +21,17 @@ const Body = z.object({
 
 /** Streams the model's reply as one JSON event per line. The API key never leaves the server. */
 export async function POST(request: Request) {
-  const apiKey = process.env.NVIDIA_API_KEY;
+  const apiKey = process.env.AI_API_KEY;
   // Not an error for the browser: the chat falls back to the sample assistant.
   if (!apiKey) return new Response(`${JSON.stringify({ type: "error", reason: "not-configured" })}\n`, { headers: { "Content-Type": "application/x-ndjson" } });
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) return Response.json({ error: "invalid request" }, { status: 400 });
 
-  const client = new OpenAI({ apiKey, baseURL: process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1", timeout: 90_000, maxRetries: 0 });
+  const client = new OpenAI({ apiKey, baseURL: process.env.AI_BASE_URL || "https://api.gapgpt.ir/v1", timeout: 90_000, maxRetries: 0 });
   const { profile, stated, ...rest } = body.data;
   const events = modelReply(
     client,
-    process.env.NVIDIA_MODEL || "nvidia/nemotron-3-ultra-550b-a55b",
+    process.env.AI_MODEL || "gapgpt/deepseek-v4.1-flash",
     { ...rest, context: { profile: profile as FinancialProfile | null, stated } },
     request.signal,
   );
