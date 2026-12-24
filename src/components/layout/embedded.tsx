@@ -7,6 +7,8 @@ import { createContext, useContext, useMemo } from "react";
 export interface Embedded {
   /** Returns false when the target can't be shown inline and needs a real navigation. */
   navigate: (href: string, options?: { replace?: boolean }) => boolean;
+  /** The financial profile was saved: the assistant takes over from the form. */
+  profileSaved: () => void;
 }
 
 export const EmbeddedContext = createContext<Embedded | null>(null);

@@ -375,10 +375,16 @@ await test("action cards open inside the chat: intake, areas, course purchase", 
   await panel.getByLabel("نقدینگی (میلیون تومان)").fill("4000");
   await panel.getByRole("button", { name: "ادامه", exact: true }).click();
   await panel.getByRole("button", { name: "محاسبه قدرت خرید" }).click();
-  await panel.getByTestId("buying-power").waitFor();
+  // The form hands over to the assistant, which calculates and comments in the chat.
+  await page.getByText("اطلاعاتت را گرفتم").waitFor();
+  await page.getByText("قدم بعدی: دو گزینهٔ اول").waitFor();
+  assert.equal(await page.getByTestId("chat-power").count(), 2);
+  assert.match(await page.getByTestId("chat-power").last().innerText(), /میلیارد/);
+  await button(page, "توقف پاسخ").waitFor({ state: "detached" });
+  await page.screenshot({ path: `${SHOTS}/chat-analysis.png` });
 
   await ask("کدام محله");
-  await page.getByRole("button", { name: /دیدن پیشنهاد مناطق/ }).click();
+  await page.getByRole("button", { name: /دیدن پیشنهاد مناطق/ }).last().click();
   await panel.getByRole("link", { name: "جزئیات سلسبیل" }).click();
   await panel.getByRole("button", { name: "ذخیره محله" }).waitFor();
   await panel.getByRole("button", { name: "مرحله قبل" }).click();

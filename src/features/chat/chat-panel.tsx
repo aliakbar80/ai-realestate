@@ -8,6 +8,7 @@ import { useChatStore } from "@/stores/chat-store";
 import type { ChatMessage } from "@/types";
 import { openPanel } from "./open-panel";
 import { resolvePanel } from "./panels";
+import { followUp } from "./send-message";
 
 interface Props {
   conversationId: string;
@@ -23,6 +24,10 @@ export function ChatPanel({ conversationId, message, latest }: Props) {
   const embedded = useMemo<Embedded>(() => {
     const update = (patch: Partial<ChatMessage>) => useChatStore.getState().updateMessage(conversationId, message.id, patch);
     return {
+      profileSaved() {
+        update({ panelClosed: true });
+        followUp(conversationId, "profile-saved");
+      },
       navigate(target, options) {
         // "Back to the chat / home" simply closes the panel: the user is already there.
         if (target === routes.home || target === routes.chat) {

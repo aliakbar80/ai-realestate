@@ -64,7 +64,7 @@ export function ChatView() {
     // A newly opened screen is tall: show it from its top, not its end.
     if (last?.panel) document.getElementById(`msg-${last.id}`)?.scrollIntoView({ block: "start" });
     else bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, last?.id, last?.panel, last?.text, last?.status]);
+  }, [messages.length, last?.id, last?.panel, last?.text, last?.parts?.length, last?.activity, last?.status]);
 
   const showPlans = () => {
     if (conversation) return openPanel(conversation.id, routes.plans);

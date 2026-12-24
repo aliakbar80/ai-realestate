@@ -1,5 +1,6 @@
 "use client";
 
+import { ReplyBlock } from "./reply-blocks";
 import { Check, Copy, Mic, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { PromoCard } from "@/components/chat/promo-card";
@@ -7,7 +8,7 @@ import { ListRow } from "@/components/ui/list-row";
 import { cn } from "@/lib/cn";
 import { timeOfDay } from "@/lib/format";
 import { useUiStore } from "@/stores/ui-store";
-import type { ChatMessage } from "@/types";
+import type { ChatMessage, MessagePart } from "@/types";
 
 async function copyText(text: string) {
   try {
@@ -54,23 +55,37 @@ export function MessageBubble({ message, onRetry, onOpen }: Props) {
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const parts: MessagePart[] = message.parts ?? (message.text ? [{ type: "text", text: message.text }] : []);
+  const bubble = cn(
+    "max-w-[88%] rounded-control px-[18px] py-[13px] text-[15px] leading-7 break-words whitespace-pre-wrap",
+    isUser ? "bg-primary-soft font-bold" : "w-fit border border-line bg-surface",
+  );
+
   return (
     <li className={cn("animate-rise flex flex-col gap-1.5", isUser ? "items-start" : "items-stretch")}>
       {!isUser && <p className="text-xs font-bold text-primary-text">ملک‌آرا</p>}
-      <div
-        className={cn(
-          "max-w-[88%] rounded-control px-[18px] py-[13px] text-[15px] leading-7 break-words whitespace-pre-wrap",
-          isUser ? "bg-primary-soft font-bold" : "w-fit border border-line bg-surface",
-        )}
-      >
-        {message.status === "streaming" && !message.text ? <Typing /> : <span dir="auto">{message.text}</span>}
-        {message.status === "stopped" && <span className="mt-1 block text-xs text-muted">پاسخ متوقف شد.</span>}
-        {message.status === "error" && (
-          <span role="alert" className="block text-sm font-bold text-danger">
-            دریافت پاسخ ناموفق بود. اتصال را بررسی کن.
-          </span>
-        )}
-      </div>
+      {parts.map((part, index) =>
+        part.type === "block" ? (
+          <ReplyBlock key={index} block={part.block} onOpen={onOpen} />
+        ) : (
+          <div key={index} className={bubble}>
+            <span dir="auto">{part.text}</span>
+          </div>
+        ),
+      )}
+
+      {message.status === "streaming" && (message.activity || parts.length === 0) && (
+        <div className={cn(bubble, "flex items-center gap-2")}>
+          <Typing />
+          {message.activity && <span className="text-xs text-muted">{message.activity}</span>}
+        </div>
+      )}
+      {message.status === "stopped" && <p className="text-xs text-muted">پاسخ متوقف شد.</p>}
+      {message.status === "error" && (
+        <p role="alert" className={cn(bubble, "text-sm font-bold text-danger")}>
+          دریافت پاسخ ناموفق بود. اتصال را بررسی کن.
+        </p>
+      )}
 
       {message.status === "error" && (
         <button type="button" onClick={onRetry} className="flex min-h-11 w-fit items-center gap-2 text-[13px] font-bold text-primary-text">

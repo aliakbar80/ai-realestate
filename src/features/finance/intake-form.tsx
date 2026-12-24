@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { useAppRouter } from "@/components/layout/embedded";
+import { useAppRouter, useEmbedded } from "@/components/layout/embedded";
 import { Button } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/choice-chips";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -45,6 +45,7 @@ const toOptions = (labels: Record<string, string>) => Object.entries(labels).map
 /** `wizard` walks through three short steps; otherwise every section is editable at once. */
 export function IntakeForm({ profile, wizard }: { profile: FinancialProfile | null; wizard?: boolean }) {
   const router = useAppRouter();
+  const embedded = useEmbedded();
   const [step, setStep] = useState(0);
   const [saved, setSaved] = useState(false);
   const {
@@ -67,7 +68,8 @@ export function IntakeForm({ profile, wizard }: { profile: FinancialProfile | nu
       useLibraryStore.getState().notify({ id: "n_profile", title: "پروفایل مالی ذخیره شد", body: "قدرت خرید دوباره محاسبه شد.", href: routes.power });
       useUiStore.getState().showToast("پروفایل مالی ذخیره شد");
       setSaved(true);
-      if (wizard) router.push(routes.power);
+      if (embedded) embedded.profileSaved();
+      else if (wizard) router.push(routes.power);
     },
     (invalid) => {
       // Jump to the first step that still has a problem.

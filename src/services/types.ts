@@ -5,6 +5,7 @@
 import type {
   ActionCard,
   Area,
+  ChatBlock,
   ChatMessage,
   ConsultRequest,
   Course,
@@ -21,9 +22,13 @@ export interface ChatRequest {
   text: string;
   profile: FinancialProfile | null;
   answerStyle?: "concise" | "detailed";
+  /** Something the user did that deserves a follow-up without a typed message. */
+  event?: "profile-saved";
 }
 
 export type ChatEvent =
+  | { type: "activity"; label: string }
+  | { type: "block"; block: ChatBlock }
   | { type: "delta"; text: string }
   | { type: "done"; actions?: ActionCard[]; suggestions?: string[] };
 
