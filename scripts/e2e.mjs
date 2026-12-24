@@ -96,7 +96,7 @@ await test("home composer starts a chat; Shift+Enter adds a line, Enter sends, r
   assert.match(await box.inputValue(), /\n/);
   await box.press("Enter");
   await page.waitForURL(/\/chat\?c=/);
-  await see(page, "در سناریوی نمونه");
+  await see(page, "با عددی که گفتی");
   await link(page, "بودجه‌ام را مشخص کنیم گام‌های کوتاه، داخل گفتگو").or(page.getByText("بودجه‌ام را مشخص کنیم")).first().waitFor();
   await page.getByRole("button", { name: "کپی پیام" }).first().click();
   await see(page, "پیام کپی شد");
@@ -403,6 +403,34 @@ await test("action cards open inside the chat: intake, areas, course purchase", 
   await panel.getByText("پرداخت آزمایشی موفق بود").waitFor();
   await panel.getByRole("button", { name: "بستن" }).click();
   await panel.waitFor({ state: "detached" });
+});
+
+await test("assistant tools: typed numbers, capabilities, loan, checklist", async (page) => {
+  await go(page, "/chat");
+  const box = page.getByLabel("پیام به ملک‌آرا");
+  const done = async () => {
+    await button(page, "توقف پاسخ").waitFor();
+    await button(page, "توقف پاسخ").waitFor({ state: "detached" });
+  };
+  const ask = async (text) => {
+    await box.fill(text);
+    await box.press("Enter");
+    await done();
+  };
+  await button(page, "چه کارهایی بلدی؟").click();
+  await done();
+  await page.locator("summary", { hasText: "وام و اقساط" }).click();
+  await page.screenshot({ path: `${SHOTS}/chat-capabilities.png` });
+  await page.getByRole("button", { name: /قسط وام ۸۰۰ میلیون ۵ ساله/ }).click();
+  await done();
+  await see(page, "کل بازپرداخت");
+  await ask("۴ میلیارد نقد دارم");
+  await see(page, "با عددی که گفتی");
+  await ask("۶۰ متر در جیحون چقدر می‌شود؟");
+  await see(page, "بودجه: ۴ میلیارد تومان");
+  await page.screenshot({ path: `${SHOTS}/chat-tools.png` });
+  await ask("چک‌لیست بازدید خانه");
+  await page.getByLabel("سند و نام مالک").check();
 });
 
 await test("admin: separate shell; settings change the chat", async (page) => {

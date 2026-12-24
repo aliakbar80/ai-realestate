@@ -9,26 +9,9 @@ import { COURSES } from "@/mocks/courses";
 import { MARKET_RATES } from "@/mocks/market";
 import type { AreaMatch, ChatBlock, FinancialProfile, Toman } from "@/types";
 
-export type Intent = "power" | "areas" | "compare" | "market" | "courses" | "consult" | "report" | "general";
-
-const has = (text: string, ...words: string[]) => words.some((w) => text.includes(w));
-
-export function detectIntent(input: string): Intent {
-  const text = input.replace(/ي/g, "ی").replace(/ك/g, "ک");
-  if (has(text, "مقایسه")) return "compare";
-  if (has(text, "محله", "منطقه", "کجا", "هم‌بودجه")) return "areas";
-  if (has(text, "ارزیابی", "آموزش", "دوره", "یاد")) return "courses";
-  // A statement of one's budget («۵ میلیارد دارم، بخشی طلاست») is about buying power, not the market.
-  if (!has(text, "میلیارد") && has(text, "طلا", "دلار", "ارز", "سکه", "بازار")) return "market";
-  if (has(text, "کارشناس", "مشاور انسانی", "تماس")) return "consult";
-  if (has(text, "گزارش")) return "report";
-  if (has(text, "قدرت خرید", "بودجه", "سرمایه", "میلیارد", "دارم", "ذخیره", "وام")) return "power";
-  return "general";
-}
-
-export function powerBlock(profile: FinancialProfile, sample: boolean) {
+export function powerBlock(profile: FinancialProfile, basis: "profile" | "sample" | "stated") {
   const { totalAssets, deductions, loan, power } = calculateBuyingPower(profile);
-  return { kind: "power", totalAssets, reserved: deductions, loan, power, sample } satisfies ChatBlock;
+  return { kind: "power", totalAssets, reserved: deductions, loan, power, basis } satisfies ChatBlock;
 }
 
 /** Areas ordered by whether the budget is enough, then by how well they match. */
