@@ -115,8 +115,9 @@ export async function* modelReply(client: OpenAI, model: string, request: ModelR
     // What to calculate is already known, so no tokens are spent on choosing it.
     const results: string[] = [];
     for (const name of ["buying_power", "find_areas"]) results.push(yield* run(name, {}));
-    // Some servers only accept a system message first, so this goes in as part of the conversation.
-    messages.push({ role: "user", content: `نتیجهٔ محاسبه‌ها (به کاربر نشان داده شده): ${results.join("\n")}` });
+    // Added to the user's turn: some servers want one system message first and alternating roles.
+    const turn = messages.at(-1)!;
+    turn.content = `${turn.content}\n\nنتیجهٔ محاسبه‌ها (به کاربر نشان داده شده): ${results.join("\n")}`;
     yield* complete("none");
   } else {
     const first = yield* complete("auto");
