@@ -22,7 +22,7 @@ import { openPanel } from "./open-panel";
 import { currentQuota, useChatQuota } from "./quota";
 import { retryReply, sendMessage, stopReply } from "./send-message";
 
-const STARTERS = ["قدرت خرید من چقدر است؟", "کدام محله به بودجه‌ام می‌خورد؟", "طلا را نگه دارم یا ملک بخرم؟"];
+const STARTERS = ["قدرت خرید من چقدر است؟", "کدام محله به بودجه‌ام می‌خورد؟", "طلا را نگه دارم یا ملک بخرم؟", "چه کارهایی بلدی؟"];
 
 export function ChatView() {
   const router = useRouter();
@@ -128,6 +128,7 @@ export function ChatView() {
                   message={message}
                   onRetry={() => retryReply(conversation!.id, message.id)}
                   onOpen={(href) => openPanel(conversation!.id, href)}
+                  onAsk={send}
                 />
               ),
             )}

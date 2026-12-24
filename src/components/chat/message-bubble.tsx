@@ -40,9 +40,10 @@ interface Props {
   message: ChatMessage;
   onRetry: () => void;
   onOpen: (href: string) => void;
+  onAsk: (question: string) => void;
 }
 
-export function MessageBubble({ message, onRetry, onOpen }: Props) {
+export function MessageBubble({ message, onRetry, onOpen, onAsk }: Props) {
   const [copied, setCopied] = useState(false);
   const showToast = useUiStore((s) => s.showToast);
   const isUser = message.role === "user";
@@ -66,7 +67,7 @@ export function MessageBubble({ message, onRetry, onOpen }: Props) {
       {!isUser && <p className="text-xs font-bold text-primary-text">ملک‌آرا</p>}
       {parts.map((part, index) =>
         part.type === "block" ? (
-          <ReplyBlock key={index} block={part.block} onOpen={onOpen} />
+          <ReplyBlock key={index} block={part.block} onOpen={onOpen} onAsk={onAsk} />
         ) : (
           <div key={index} className={bubble}>
             <span dir="auto">{part.text}</span>

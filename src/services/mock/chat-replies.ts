@@ -1,8 +1,11 @@
-import { routes } from "@/constants/routes";
-import { coursesBlock, detectIntent, marketBlock, matchAreas, powerBlock, scenarioBlock } from "@/features/assistant/engine";
+/**
+ * Stand-in for the model: chooses tools, then comments on what the app calculated.
+ * A real ChatService replaces this file; `features/assistant` stays.
+ */
+import { chooseTools } from "@/features/assistant/router";
+import { runTool, type ToolCall, type ToolContext } from "@/features/assistant/tools";
 import { faNumber, money } from "@/lib/format";
-import { DEMO_PROFILE } from "@/mocks/seed";
-import type { ActionCard, AreaMatch, ChatBlock } from "@/types";
+import type { ActionCard, AreaMatch, ChatBlock, ChatMessage } from "@/types";
 import type { ChatRequest } from "../types";
 
 export type ReplyStep = { text: string } | { block: ChatBlock; activity: string };
@@ -14,96 +17,116 @@ export interface MockReply {
 }
 
 const size = (a: AreaMatch) => `${faNumber(a.sizeMin)} تا ${faNumber(a.sizeMax)} متر`;
+const duration = (months: number) => (months < 12 ? `${faNumber(months)} ماه` : `حدود ${faNumber(Math.round((months / 12) * 10) / 10)} سال`);
 
-/** The analysis a model would write about the computed areas. */
 function areasAnalysis(items: AreaMatch[], areaMin: number) {
-  const fitting = items.filter((a) => a.fits);
-  const [first, second] = fitting;
+  const [first, second] = items.filter((a) => a.fits);
   if (!first) return `با این بودجه هیچ‌کدام از این محله‌ها به حداقل ${faNumber(areaMin)} متر نمی‌رسد. پیشنهاد من: تبدیل بخش بیشتری از دارایی، وام، یا متراژ کمتر را بررسی کنیم.`;
   const other = second ? ` ${second.name} گزینهٔ دوم است (${size(second)}).` : "";
   return `تحلیل من: ${first.name} را اول بررسی کن؛ با بودجهٔ تو حدود ${size(first)} می‌شود.${other} نکتهٔ مهم ${first.name}: ${first.limitation}`;
 }
 
-/**
- * Stand-in for the model. It reads the numbers computed by the app and comments on them.
- * A real ChatService replaces this file; `features/assistant/engine.ts` stays.
- */
-export function mockReply(request: Pick<ChatRequest, "text" | "profile" | "event">): MockReply {
-  const { profile, event } = request;
-  const p = profile ?? DEMO_PROFILE;
-  const power = powerBlock(p, !profile);
-  const basis = profile ? "بر اساس پروفایل تو" : "در سناریوی نمونه";
-  const areas = matchAreas(power.power, p.areaMin);
-  const areasStep: ReplyStep = { activity: "در حال سنجیدن محله‌ها با بودجه…", block: { kind: "areas", areaMin: p.areaMin, items: areas } };
-  const powerStep: ReplyStep = { activity: "در حال محاسبهٔ قدرت خرید…", block: power };
-  const compareAction = { title: "مقایسه کامل محله‌ها", description: "قیمت، متراژ و دسترسی", href: routes.compare };
+/** What to say about one result, and what to offer next. */
+function comment(block: ChatBlock): { text: string; next?: string[] } {
+  switch (block.kind) {
+    case "power":
+      return {
+        text: `تحلیل من: کل دارایی ${money(block.totalAssets)} است و پول قابل خرید حدود ${money(block.power)}. ${block.basis === "sample" ? "برای پیشنهاد دقیق عدد خودت را بگو یا فرم را پر کن." : "قدم بعدی: محله‌های متناسب با این عدد را ببینیم."}`,
+        next: ["کدام محله به بودجه‌ام می‌خورد؟", "هزینه‌های معامله چقدر می‌شود؟"],
+      };
+    case "areas":
+      return { text: `${areasAnalysis(block.items, block.areaMin)}\n\nقدم بعدی: دو گزینهٔ اول را کنار هم مقایسه کنیم؟`, next: ["محله‌ها را مقایسه کن", "چک‌لیست بازدید خانه"] };
+    case "compare":
+      return { text: `تحلیل من: اگر دسترسی مهم‌تر است ${block.items[0]!.name}، و اگر متراژ بیشتر می‌خواهی ${block.items[1]!.name}. سند و سن بنا را در بازدید بررسی کن.`, next: ["چک‌لیست بازدید خانه", "گزارش کامل می‌خواهم"] };
+    case "area":
+      return {
+        text: block.area.fits ? `تحلیل من: ${block.area.name} با بودجهٔ تو شدنی است (${size(block.area)}). نکتهٔ مهم: ${block.area.limitation}` : `تحلیل من: بودجهٔ فعلی برای متراژ دلخواهت در ${block.area.name} کم است.`,
+        next: [`۶۰ متر در ${block.area.name} چقدر می‌شود؟`, "محله‌ها را مقایسه کن"],
+      };
+    case "price": {
+      const reachable = block.rows.filter((r) => r.gap === 0);
+      return reachable.length
+        ? { text: `تحلیل من: ${faNumber(block.meters)} متر در ${reachable.map((r) => r.name).join("، ")} با بودجهٔ ${money(block.budget)} شدنی است.`, next: ["هزینه‌های معامله چقدر می‌شود؟"] }
+        : {
+            text: `تحلیل من: برای ${faNumber(block.meters)} متر دست‌کم ${money(Math.min(...block.rows.map((r) => r.gap)))} کم داری. وام، متراژ کمتر یا پس‌انداز را بررسی کنیم.`,
+            next: ["قسط وام ۸۰۰ میلیون ۵ ساله", `ماهی ۳۰ میلیون کنار بگذارم کی به ${faNumber(block.meters)} متر می‌رسم؟`],
+          };
+    }
+    case "loan":
+      return { text: `تحلیل من: ماهی ${money(block.monthly)} قسط می‌دهی و در کل ${money(block.interest)} سود. قبل از وام، مطمئن شو قسط از حدود یک‌سوم درآمدت بیشتر نمی‌شود. نرخ و مدت را می‌توانی عوض کنی.`, next: ["قسط همین وام ۱۰ ساله", "قدرت خرید من چقدر است؟"] };
+    case "savings":
+      return {
+        text: block.months === 0 ? "تحلیل من: همین الان به این هدف می‌رسی." : `تحلیل من: با قیمت‌های امروز ${duration(block.months)} طول می‌کشد. قیمت ملک ثابت نمی‌ماند، پس این عدد خوش‌بینانه است.`,
+        next: ["قسط وام ۸۰۰ میلیون ۵ ساله"],
+      };
+    case "rent":
+      return { text: `تحلیل من: با تبدیل ${faNumber(block.monthlyPercent)}٪ ماهانه، رهن کامل ${money(block.fullDeposit)} یا اجارهٔ بدون رهن ${money(block.fullRent)} می‌شود. درصد تبدیل توافقی است.` };
+    case "costs":
+      return { text: `تحلیل من: جدا از قیمت ملک حدود ${money(block.rows.reduce((sum, r) => sum + r.amount, 0))} کنار بگذار. درصدها فرضی‌اند و تعرفهٔ رسمی را باید استعلام کنی.`, next: ["چک‌لیست بازدید خانه"] };
+    case "scenarios": {
+      const difference = block.rows.at(-1)!.power - block.rows[0]!.power;
+      return { text: `تحلیل من: تبدیل همهٔ طلا و ارز ${money(difference)} به توان خرید اضافه می‌کند، اما پشتوانهٔ نقدشوندگی‌ات کم می‌شود. سود هیچ‌کدام تضمین‌شده نیست.`, next: ["کدام محله به بودجه‌ام می‌خورد؟"] };
+    }
+    case "market":
+      return { text: "این نرخ‌ها نمونه‌اند؛ برای تصمیم واقعی نرخ روز را از منبع معتبر بگیر.", next: ["طلا را نگه دارم یا ملک بخرم؟"] };
+    case "checklist":
+      return { text: "این‌ها را موقع بازدید یکی‌یکی علامت بزن. اگر سند مشکوک بود، قبل از بیعانه با کارشناس حقوقی صحبت کن.", next: ["می‌خواهم با کارشناس صحبت کنم"] };
+    case "courses":
+      return { text: "قبل از بازدید، سقف واقعی خرید، دسترسی روزمره و وضعیت سند را روشن کن.", next: ["قدرت خرید من چقدر است؟"] };
+    case "capabilities":
+      return { text: "روی هر کدام بزنی همان را انجام می‌دهم، یا سؤالت را با عدد خودت بنویس." };
+  }
+}
 
-  if (event === "profile-saved") {
+const INTROS: Partial<Record<ChatBlock["kind"], string>> = {
+  power: "قدرت خریدت را حساب کردم:",
+  areas: "محله‌ها را با بودجه‌ات سنجیدم:",
+  compare: "دو محله را کنار هم گذاشتم:",
+  scenarios: "سه حالت را برایت حساب کردم:",
+  capabilities: "این کارها از من برمی‌آید:",
+};
+
+const BASIS = { profile: "بر اساس پروفایل تو", sample: "در سناریوی نمونه", stated: "با عددی که گفتی" };
+
+/** A budget typed earlier stays in force until the saved profile changes. */
+function statedBefore(history: ChatMessage[], key: string) {
+  for (const message of history.toReversed()) {
+    for (const part of (message.parts ?? []).toReversed()) {
+      if (part.type === "block" && part.block.kind === "power") return part.block.stated && part.block.profileKey === key ? part.block.stated : undefined;
+    }
+  }
+}
+
+export function mockReply({ text, profile, event, history }: Pick<ChatRequest, "text" | "profile" | "event" | "history">): MockReply {
+  const key = JSON.stringify(profile);
+  const context: ToolContext = { profile, stated: event ? undefined : statedBefore(history, key) };
+  const calls: ToolCall[] = event ? [{ name: "buying_power", args: {} }, { name: "find_areas", args: {} }] : chooseTools(text);
+
+  const results = calls.flatMap((c) => runTool(c.name, c.args, context) ?? []);
+  if (!results.length) {
     return {
-      steps: [{ text: "اطلاعاتت را گرفتم. اول حساب کنیم واقعاً چقدر می‌توانی خرج خرید کنی:" }, powerStep, areasStep, { text: `${areasAnalysis(areas, p.areaMin)}\n\nقدم بعدی: دو گزینهٔ اول را کنار هم مقایسه کنیم؟` }],
-      actions: [{ title: "دیدن پیشنهاد مناطق", description: "با دلیل، محدودیت و منبع", href: routes.areas }],
-      suggestions: ["محله‌ها را مقایسه کن", "طلا را نگه دارم یا ملک بخرم؟"],
+      steps: [{ text: "در خدمتم. بودجه، محلهٔ موردنظر یا سؤالت را بنویس؛ مثلاً «۵ میلیارد دارم» یا «۶۰ متر در جیحون چقدر می‌شود؟»" }],
+      actions: [{ title: "شناخت مالی در سه گام", href: "/intake" }],
+      suggestions: ["چه کارهایی بلدی؟", "قدرت خرید من چقدر است؟", "کدام محله به بودجه‌ام می‌خورد؟"],
     };
   }
 
-  switch (detectIntent(request.text)) {
-    case "compare":
-      return {
-        steps: [{ text: `${basis} دو گزینهٔ اول را کنار هم گذاشتم:` }, { activity: "در حال مقایسه…", block: { kind: "compare", items: areas.slice(0, 2) } }, { text: `تحلیل من: اگر دسترسی مهم‌تر است ${areas[0]!.name}، و اگر متراژ بیشتر می‌خواهی ${areas[1]!.name}. قبل از تصمیم، سند و سن بنا را در بازدید بررسی کن.` }],
-        actions: [compareAction],
-        suggestions: ["چطور محله را قبل از بازدید ارزیابی کنیم؟", "گزارش کامل می‌خواهم"],
-      };
-    case "areas":
-      return {
-        steps: [{ text: `${basis} سقف خرید ${money(power.power)} است. محله‌ها را با همین عدد سنجیدم:` }, areasStep, { text: `${areasAnalysis(areas, p.areaMin)}\n\nقدم بعدی: مقایسهٔ دو گزینهٔ اول.` }],
-        actions: [{ title: "دیدن پیشنهاد مناطق", description: "با دلیل، محدودیت و منبع", href: routes.areas }],
-        suggestions: ["محله‌ها را مقایسه کن", "چطور محله را قبل از بازدید ارزیابی کنیم؟"],
-      };
-    case "power":
-      return {
-        steps: [
-          { text: `${basis} قدرت خریدت را حساب کردم:` },
-          powerStep,
-          { text: `تحلیل من: کل دارایی ${money(power.totalAssets)} است، ولی پول قابل خرید حدود ${money(power.power)} می‌شود. ${profile ? "قدم بعدی: محله‌های متناسب با این عدد را ببینیم." : "برای پیشنهاد دقیق بگو چه بخشی از طلا را حاضری تبدیل کنی."}` },
-        ],
-        actions: [{ title: "بودجه‌ام را مشخص کنیم", description: "گام‌های کوتاه، داخل گفتگو", href: routes.intake }],
-        suggestions: ["کدام محله به بودجه‌ام می‌خورد؟", "طلا را نگه دارم یا ملک بخرم؟"],
-      };
-    case "market": {
-      const block = scenarioBlock(p);
-      const [keep, , all] = block.rows;
-      return {
-        steps: [
-          { text: "سه حالت را برایت حساب کردم:" },
-          { activity: "در حال ساختن سناریوها…", block },
-          { activity: "در حال خواندن نرخ‌ها…", block: marketBlock() },
-          { text: `تحلیل من: تبدیل همهٔ طلا و ارز ${money(all!.power - keep!.power)} به توان خرید اضافه می‌کند، اما پشتوانهٔ نقدشوندگی‌ات کم می‌شود. سود هیچ‌کدام تضمین‌شده نیست؛ اگر افق خریدت نزدیک است، تبدیل مرحله‌ای را بررسی کن.` },
-        ],
-        actions: [{ title: "سناریوی تبدیل دارایی", description: "خودت مقدارها را تغییر بده", href: routes.scenario }],
-        suggestions: ["کدام محله به بودجه‌ام می‌خورد؟"],
-      };
-    }
-    case "courses":
-      return {
-        steps: [{ text: "قبل از بازدید سه چیز را روشن کن: سقف واقعی خرید، دسترسی روزمره و وضعیت سند و سن بنا. اگر بخواهی آموزش کوتاهش هم هست." }, { activity: "در حال پیدا کردن آموزش‌ها…", block: coursesBlock() }],
-        actions: [{ title: "آموزش‌های مرتبط", description: "نمونه رایگان دارد", href: routes.courses }],
-        suggestions: ["قدرت خرید من چقدر است؟"],
-      };
-    case "consult":
-      return {
-        steps: [{ text: "می‌توانی خلاصهٔ گفتگو را مرور کنی و فقط با تأیید خودت برای کارشناس بفرستی." }],
-        actions: [{ title: "درخواست مشاوره انسانی", description: "تعرفهٔ نمونه، پرداخت پس از هماهنگی", href: routes.consult }],
-      };
-    case "report":
-      return {
-        steps: [{ text: "گزارش مقایسه را می‌توانی از بخش گزارش‌ها ببینی؛ هزینهٔ اعتبار پیش از تهیه نمایش داده می‌شود." }],
-        actions: [{ title: "گزارش‌های من", href: routes.reports }],
-      };
-    default:
-      return {
-        steps: [{ text: "در خدمتم. بودجه، شهر یا محلهٔ موردنظر و هدفت از خرید را بگو تا قدم‌به‌قدم جلو برویم." }],
-        actions: [{ title: "شناخت مالی در سه گام", href: routes.intake }],
-        suggestions: ["قدرت خرید من چقدر است؟", "کدام محله به بودجه‌ام می‌خورد؟", "طلا را نگه دارم یا ملک بخرم؟"],
-      };
+  const blocks = results.flatMap((r) => r.blocks.map((block) => ({ activity: r.activity, block: block.kind === "power" ? { ...block, profileKey: key } : block })));
+  const steps: ReplyStep[] = [];
+  const first = blocks[0]?.block;
+  if (event) steps.push({ text: "اطلاعاتت را گرفتم. اول حساب کنیم واقعاً چقدر می‌توانی خرج خرید کنی:" });
+  else if (first) {
+    const basis = first.kind === "power" ? first.basis : context.stated ? "stated" : profile ? "profile" : "sample";
+    const usesBudget = ["power", "areas", "compare", "area", "price", "savings", "scenarios"].includes(first.kind);
+    const intro = INTROS[first.kind] ?? (usesBudget ? "نتیجه:" : undefined);
+    if (intro) steps.push({ text: usesBudget ? `${BASIS[basis]}، ${intro}` : intro });
   }
+  steps.push(...blocks);
+
+  // One analysis per reply, about the most decision-relevant result.
+  const main = blocks.find((b) => b.block.kind === "areas") ?? blocks[0];
+  const said = main ? comment(main.block) : { text: results[0]!.action?.href === "/consult" ? "می‌توانی خلاصهٔ گفتگو را مرور کنی و فقط با تأیید خودت برای کارشناس بفرستی." : "گزارش مقایسه را از بخش گزارش‌ها ببین؛ هزینهٔ اعتبار پیش از تهیه نمایش داده می‌شود." };
+  steps.push({ text: said.text });
+
+  return { steps, actions: results.flatMap((r) => r.action ?? []).slice(-1), suggestions: said.next };
 }

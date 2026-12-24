@@ -26,7 +26,15 @@ export interface AreaMatch {
 
 /** Data computed by the app and drawn inside a reply. No model tokens are spent on it. */
 export type ChatBlock =
-  | { kind: "power"; totalAssets: Toman; reserved: Toman; loan: Toman; power: Toman; sample: boolean }
+  | { kind: "power"; totalAssets: Toman; reserved: Toman; loan: Toman; power: Toman; basis: "profile" | "sample" | "stated"; stated?: { cash: Toman; gold: Toman }; profileKey?: string }
+  | { kind: "area"; area: AreaMatch; summary: string; highlights: string; services: string }
+  | { kind: "price"; meters: number; budget: Toman; rows: { name: string; min: Toman; max: Toman; gap: Toman }[] }
+  | { kind: "loan"; amount: Toman; annualPercent: number; months: number; monthly: Toman; total: Toman; interest: Toman }
+  | { kind: "savings"; area: string; meters: number; monthly: Toman; price: Toman; gap: Toman; months: number }
+  | { kind: "rent"; deposit: Toman; rent: Toman; monthlyPercent: number; fullDeposit: Toman; fullRent: Toman }
+  | { kind: "costs"; price: Toman; rows: { label: string; amount: Toman }[] }
+  | { kind: "checklist"; groups: { title: string; items: string[] }[] }
+  | { kind: "capabilities"; items: { title: string; example: string }[] }
   | { kind: "areas"; areaMin: number; items: AreaMatch[] }
   | { kind: "compare"; items: AreaMatch[] }
   | { kind: "scenarios"; area: string; rows: { label: string; power: Toman; sizeMin: number; sizeMax: number }[] }
