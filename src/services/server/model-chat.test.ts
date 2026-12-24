@@ -34,7 +34,7 @@ describe("model reply", () => {
       ],
       [{ content: "تحلیل" }],
     );
-    const events = await collect(modelReply(client, "m", ask("قسط وام")));
+    const events = await collect(modelReply(client, ["m"], ask("قسط وام")));
     const block = events.find((e) => e.type === "block");
     expect(block?.type === "block" && block.block.kind === "loan" && block.block.monthly).toBe(10_000_000);
     expect(requests[1]!.messages.at(-1)).toMatchObject({ role: "tool" });
@@ -44,10 +44,27 @@ describe("model reply", () => {
 
   it("answers directly without a tool, and survives a bad tool call", async () => {
     const plain = fakeClient([{ content: "سلام" }]);
-    expect((await collect(modelReply(plain.client, "m", ask("سلام")))).map((e) => e.type)).toEqual(["delta", "done"]);
+    expect((await collect(modelReply(plain.client, ["m"], ask("سلام")))).map((e) => e.type)).toEqual(["delta", "done"]);
     const bad = fakeClient([{ tool_calls: [{ index: 0, id: "x", function: { name: "nope", arguments: "{" } }] }], [{ content: "باشه" }]);
-    const events = await collect(modelReply(bad.client, "m", ask("سلام")));
+    const events = await collect(modelReply(bad.client, ["m"], ask("سلام")));
     expect(events.some((e) => e.type === "block")).toBe(false);
     expect(bad.requests[1]!.messages.at(-1)?.content).toContain("error");
+  });
+
+  it("sends gpt-6 the parameters it accepts, and falls back when it is refused", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const create = async (body: Record<string, unknown>) => {
+      sent.push(body);
+      if (body.model === "gpt-6-luna") throw new Error("400");
+      return (async function* () {
+        yield { choices: [{ delta: { content: "سلام" } }] };
+      })();
+    };
+    const client = { chat: { completions: { create } } } as unknown as OpenAI;
+    const events = await collect(modelReply(client, ["gpt-6-luna", "other"], ask("سلام")));
+    expect(events.map((e) => e.type)).toEqual(["delta", "done"]);
+    expect(sent[0]).toMatchObject({ reasoning_effort: "none", max_completion_tokens: 4000 });
+    expect(sent[0]).not.toHaveProperty("max_tokens");
+    expect(sent[1]).toMatchObject({ model: "other", max_tokens: 4000 });
   });
 });

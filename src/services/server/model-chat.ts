@@ -26,6 +26,10 @@ const SYSTEM = `تو «ملک‌آرا»، مشاور خرید و اجارهٔ �
 - سود یا رشد قیمت را تضمین نکن. داده‌های محله و نرخ‌ها نمونه‌اند؛ اگر مهم بود بگو.
 - فقط دربارهٔ ملک، پول خرید و موضوعات مرتبط کمک کن.`;
 
+/** GPT-5/6 refuse `max_tokens`, and take tools on this endpoint only with reasoning off. */
+const tuning = (model: string) =>
+  /^gpt-[56]/.test(model) ? { temperature: 0.6, max_completion_tokens: 4000, reasoning_effort: "none" as const } : { temperature: 0.6, max_tokens: 4000 };
+
 /** Every definition costs tokens, so narrow the list when the question clearly points somewhere. */
 function toolsFor(text: string) {
   const groups = new Set(chooseTools(text).map((c) => TOOLS[c.name]!.group));
@@ -47,7 +51,8 @@ const parseArgs = (raw: string): unknown => {
   }
 };
 
-export async function* modelReply(client: OpenAI, model: string, request: ModelRequest, signal?: AbortSignal): AsyncGenerator<ChatEvent> {
+/** `models` are tried in order: the next one is used when a request is refused. */
+export async function* modelReply(client: OpenAI, models: string[], request: ModelRequest, signal?: AbortSignal): AsyncGenerator<ChatEvent> {
   const { context, event } = request;
   const messages: ChatCompletionMessageParam[] = [
     { role: "system", content: SYSTEM + (request.detailed ? "\n- توضیح را کامل‌تر بده و فرض‌ها را بگو." : "\n- کوتاه جواب بده: حداکثر چهار جمله.") },
@@ -59,18 +64,17 @@ export async function* modelReply(client: OpenAI, model: string, request: ModelR
   const shown: ChatBlock[] = [];
 
   async function* complete(toolChoice: "auto" | "none") {
-    const stream = await client.chat.completions.create(
-      {
-        model,
-        messages,
-        tools,
-        tool_choice: toolChoice,
-        temperature: 0.6,
-        max_tokens: 4000,
-        stream: true,
-      },
-      { signal },
-    );
+    const open = async (index: number) => {
+      const model = models[index]!;
+      try {
+        return await client.chat.completions.create({ model, messages, tools, tool_choice: toolChoice, stream: true, ...tuning(model) }, { signal });
+      } catch (error) {
+        if (signal?.aborted || index + 1 >= models.length) throw error;
+        console.error(`model ${model} failed, trying the next:`, error instanceof Error ? error.message : error);
+        return open(index + 1);
+      }
+    };
+    const stream = await open(0);
     const calls: { id: string; name: string; args: string }[] = [];
     let content = "";
     let thinking = false;

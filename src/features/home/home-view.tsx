@@ -15,8 +15,8 @@ import { useUserStore } from "@/stores/user-store";
 
 export function HomeView() {
   const router = useRouter();
-  const ask = (prompt: string) => {
-    useUiStore.getState().setPendingPrompt(prompt);
+  const ask = (prompt: string, options?: { voice: boolean }) => {
+    useUiStore.getState().setPendingPrompt(prompt, options?.voice);
     router.push(routes.chat);
     return true;
   };

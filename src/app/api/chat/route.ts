@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   const { profile, stated, ...rest } = body.data;
   const events = modelReply(
     client,
-    process.env.AI_MODEL || "gapgpt/deepseek-v4.1-flash",
+    [process.env.AI_MODEL || "gpt-6-luna", process.env.AI_FALLBACK_MODEL || "gapgpt/deepseek-v4.1-flash"],
     { ...rest, context: { profile: profile as FinancialProfile | null, stated } },
     request.signal,
   );
