@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/vazirmatn";
 import "@/styles/globals.css";
 import { AppProviders } from "@/components/layout/app-providers";
-import { Sidebar } from "@/components/layout/sidebar";
 import { ThemeScript } from "@/components/layout/theme-script";
 import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/constants/app";
 
@@ -34,12 +33,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded-control focus:bg-primary focus:px-4 focus:py-2 focus:text-white">
           رفتن به محتوای اصلی
         </a>
-        <div className="flex min-h-dvh">
-          <Sidebar />
-          <main id="main" className="min-w-0 flex-1">
-            {children}
-          </main>
-        </div>
+        {children}
         <AppProviders />
       </body>
     </html>

@@ -17,6 +17,9 @@ interface LibraryState {
   reports: Report[];
   plan: Plan["id"];
   credits: number;
+  /** Accepted chat messages, counted per account and never reset by deleting chats. */
+  sentMessages: number;
+  countMessage: () => void;
   seed: () => void;
   toggleSavedArea: (slug: string) => void;
   setCart: (slug: string | null) => void;
@@ -42,6 +45,7 @@ const initial = {
   reports: [] as Report[],
   plan: "free" as Plan["id"],
   credits: 3,
+  sentMessages: 0,
 };
 
 export const REPORT_COST = 3;
@@ -50,6 +54,7 @@ export const useLibraryStore = create<LibraryState>()(
   persist(
     (set, get) => ({
       ...initial,
+      countMessage: () => set((s) => ({ sentMessages: s.sentMessages + 1 })),
       seed: () =>
         set((s) => (s.seeded ? s : { seeded: true, notifications: seedNotifications(), reports: seedReports() })),
       toggleSavedArea: (slug) =>

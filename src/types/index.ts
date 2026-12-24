@@ -11,6 +11,14 @@ export interface ActionCard {
   href: string;
 }
 
+/** Sponsored card that links to a course on the provider's own site. */
+export interface CoursePromo {
+  title: string;
+  text: string;
+  url: string;
+  button: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: MessageRole;
@@ -19,6 +27,7 @@ export interface ChatMessage {
   source: "text" | "voice";
   actions?: ActionCard[];
   suggestions?: string[];
+  promo?: CoursePromo;
   status?: "streaming" | "done" | "stopped" | "error";
 }
 

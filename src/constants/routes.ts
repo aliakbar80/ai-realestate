@@ -30,4 +30,6 @@ export const routes = {
   support: "/support",
   saved: "/saved",
   notifications: "/notifications",
+  admin: "/admin",
+  adminSection: (slug: string) => `/admin/${slug}`,
 } as const;

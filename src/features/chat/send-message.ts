@@ -1,8 +1,13 @@
 import { isAbortError } from "@/lib/delay";
 import { createId } from "@/lib/id";
 import { chatService } from "@/services";
+import { useAdminStore } from "@/stores/admin-store";
 import { useChatStore } from "@/stores/chat-store";
+import { useLibraryStore } from "@/stores/library-store";
+import { useUiStore } from "@/stores/ui-store";
 import { useUserStore } from "@/stores/user-store";
+import { pickPromo } from "./promo";
+import { currentQuota } from "./quota";
 
 /* Streams live outside React so a reply keeps arriving if the user navigates away. */
 const controllers = new Map<string, AbortController>();
@@ -30,7 +35,8 @@ async function reply(conversationId: string, text: string) {
         updateMessage(conversationId, id, { text: answer });
       } else {
         const actions = preferences.courseSuggestions ? event.actions : event.actions?.filter((a) => !a.href.startsWith("/courses"));
-        updateMessage(conversationId, id, { status: "done", actions, suggestions: event.suggestions });
+        const promo = pickPromo(text, history, useAdminStore.getState().promo, preferences.courseSuggestions);
+        updateMessage(conversationId, id, { status: "done", actions, suggestions: event.suggestions, promo });
       }
     }
   } catch (error) {
@@ -42,7 +48,12 @@ async function reply(conversationId: string, text: string) {
 
 export function sendMessage(conversationId: string, raw: string) {
   const text = raw.trim();
-  if (!text || controllers.has(conversationId)) return false;
+  if (!text || controllers.has(conversationId) || currentQuota().exhausted) return false;
+  if (!useAdminStore.getState().chatbot.active) {
+    useUiStore.getState().showToast("دستیار فعلاً غیرفعال است.");
+    return false;
+  }
+  useLibraryStore.getState().countMessage();
   useChatStore.getState().addMessage(conversationId, {
     id: createId("msg"),
     role: "user",

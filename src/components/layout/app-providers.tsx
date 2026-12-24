@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
+import { useAdminStore } from "@/stores/admin-store";
 import { useChatStore } from "@/stores/chat-store";
 import { useLibraryStore } from "@/stores/library-store";
 import { useUiStore } from "@/stores/ui-store";
@@ -12,6 +13,7 @@ async function hydrate() {
   await useUserStore.persist.rehydrate();
   await useChatStore.persist.rehydrate();
   await useLibraryStore.persist.rehydrate();
+  await useAdminStore.persist.rehydrate();
   useChatStore.getState().seed();
   useLibraryStore.getState().seed();
   // No stream survives a page load, so anything still "streaming" was interrupted.

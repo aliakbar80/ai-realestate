@@ -1,6 +1,7 @@
 "use client";
 
 import { Bell, FileText, Receipt } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Intro, Page } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,7 @@ import { faNumber, money, relativeDay, toman } from "@/lib/format";
 import { AREAS, findArea } from "@/mocks/areas";
 import { PLANS } from "@/mocks/plans";
 import { DEMO_PROFILE } from "@/mocks/seed";
+import { useAdminStore } from "@/stores/admin-store";
 import { REPORT_COST, useLibraryStore } from "@/stores/library-store";
 import { useUiStore } from "@/stores/ui-store";
 import { useUserStore } from "@/stores/user-store";
@@ -100,9 +102,15 @@ export function PlansView() {
   const hydrated = useHydrated();
   const current = useLibraryStore((s) => s.plan);
   const credits = useLibraryStore((s) => s.credits);
+  const freeMessages = useAdminStore((s) => s.limit.freeMessages);
+  const router = useRouter();
   return (
-    <Page title="طرح و اعتبار" back={routes.profile}>
-      <Intro title="طرح مناسب خودت" description={hydrated ? `موجودی: ${faNumber(credits)} اعتبار` : undefined} />
+    <Page title="اشتراک و اعتبار" back={routes.profile}>
+      <Intro
+        title="طرح‌های اشتراک"
+        description={`${faNumber(freeMessages)} پیام اول رایگان است؛ بعد از آن برای ارسال پیام تازه اشتراک لازم است.`}
+      />
+      {hydrated && <p className="text-[13px] font-bold">موجودی: {faNumber(credits)} اعتبار</p>}
       {PLANS.map((plan) => {
         const active = hydrated && current === plan.id;
         return (
@@ -122,6 +130,9 @@ export function PlansView() {
                   useLibraryStore.getState().choosePlan(plan);
                   useLibraryStore.getState().addOrder({ id: createId("ord"), title: `طرح ${plan.name}`, amount: plan.price, status: "paid", createdAt: new Date().toISOString() });
                   useUiStore.getState().showToast("طرح فعال شد (آزمایشی)");
+                  // Coming from a paused chat: go back to that same conversation.
+                  const chat = new URLSearchParams(window.location.search).get("chat");
+                  if (chat !== null) router.push(chat ? `${routes.chat}?c=${encodeURIComponent(chat)}` : routes.chat);
                 }}
               >
                 {active ? "تمدید آزمایشی" : "انتخاب (پرداخت آزمایشی)"}
@@ -130,7 +141,7 @@ export function PlansView() {
           </Card>
         );
       })}
-      <Notice>قیمت‌ها نمونه‌اند و پرداخت واقعی انجام نمی‌شود.</Notice>
+      <Notice>سقف رایگان و قیمت‌ها نمونه‌اند و پرداخت واقعی انجام نمی‌شود. خرید دوره از اشتراک گفتگو جداست.</Notice>
     </Page>
   );
 }
