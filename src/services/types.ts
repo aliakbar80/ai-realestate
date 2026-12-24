@@ -30,7 +30,7 @@ export type ChatEvent =
   | { type: "activity"; label: string }
   | { type: "block"; block: ChatBlock }
   | { type: "delta"; text: string }
-  | { type: "done"; actions?: ActionCard[]; suggestions?: string[] };
+  | { type: "done"; actions?: ActionCard[]; suggestions?: string[]; offline?: boolean };
 
 export interface ChatService {
   streamReply(request: ChatRequest, signal?: AbortSignal): AsyncIterable<ChatEvent>;

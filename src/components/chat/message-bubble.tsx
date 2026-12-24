@@ -81,6 +81,7 @@ export function MessageBubble({ message, onRetry, onOpen, onAsk }: Props) {
           {message.activity && <span className="text-xs text-muted">{message.activity}</span>}
         </div>
       )}
+      {message.offline && <p className="text-xs text-warn-text">مدل هوش مصنوعی در دسترس نبود؛ این پاسخ آزمایشی است.</p>}
       {message.status === "stopped" && <p className="text-xs text-muted">پاسخ متوقف شد.</p>}
       {message.status === "error" && (
         <p role="alert" className={cn(bubble, "text-sm font-bold text-danger")}>
