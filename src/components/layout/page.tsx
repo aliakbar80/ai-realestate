@@ -1,6 +1,9 @@
+"use client";
+
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { useEmbedded } from "@/components/layout/embedded";
 import { cn } from "@/lib/cn";
 
 interface HeaderProps {
@@ -25,6 +28,17 @@ export function PageHeader({ title, back = "/", actions }: HeaderProps) {
 
 /** Standard screen: app bar + padded content column that widens on larger screens. */
 export function Page({ children, footer, wide, ...header }: HeaderProps & { children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const embedded = useEmbedded();
+  // Inside the chat there is no app bar: the chat panel provides title, back and close.
+  if (embedded) {
+    return (
+      <div className="flex flex-col gap-3">
+        {header.actions && <div className="flex justify-end gap-2">{header.actions}</div>}
+        {children}
+        {footer}
+      </div>
+    );
+  }
   const column = cn("mx-auto w-full", wide ? "max-w-4xl" : "max-w-xl");
   return (
     <div className="flex min-h-dvh flex-col">

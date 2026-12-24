@@ -1,8 +1,8 @@
 "use client";
 
 import { BookOpen, CircleCheck, Lock, Pause, Play } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useAppRouter } from "@/components/layout/embedded";
 import { Intro, Page } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -41,7 +41,7 @@ export function CatalogView() {
 }
 
 export function CourseView({ course }: { course: Course }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const owned = useOwned(course.slug);
   const buy = () => {
     useLibraryStore.getState().setCart(course.slug);
@@ -131,7 +131,7 @@ export function PreviewView({ course, lessonIndex }: { course: Course; lessonInd
 }
 
 export function CheckoutView() {
-  const router = useRouter();
+  const router = useAppRouter();
   const hydrated = useHydrated();
   const slug = useLibraryStore((s) => s.cart);
   const course = slug ? findCourse(slug) : undefined;

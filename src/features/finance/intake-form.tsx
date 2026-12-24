@@ -1,9 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { useAppRouter } from "@/components/layout/embedded";
 import { Button } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/choice-chips";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -44,7 +44,7 @@ const toOptions = (labels: Record<string, string>) => Object.entries(labels).map
 
 /** `wizard` walks through three short steps; otherwise every section is editable at once. */
 export function IntakeForm({ profile, wizard }: { profile: FinancialProfile | null; wizard?: boolean }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const [step, setStep] = useState(0);
   const [saved, setSaved] = useState(false);
   const {

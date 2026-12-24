@@ -4,7 +4,7 @@ import { MessageCircle, Mic, MicOff, Pause, Phone, PhoneOff, Play, RotateCcw, Sq
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Page } from "@/components/layout/page";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { Orb, type OrbMood } from "@/components/voice/orb";
 import { Waveform } from "@/components/voice/waveform";
@@ -13,6 +13,8 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useMicrophone } from "@/hooks/use-microphone";
 import { useVoiceSession } from "@/hooks/use-voice-session";
 import { cn } from "@/lib/cn";
+import { useChatStore } from "@/stores/chat-store";
+import { openPanel } from "@/features/chat/open-panel";
 import { useChatQuota } from "@/features/chat/quota";
 import type { VoiceStatus } from "./machine";
 
@@ -75,6 +77,15 @@ export function VoiceView() {
   const toText = () => {
     end();
     router.push(conversationId ? `${routes.chat}?c=${conversationId}` : routes.chat);
+  };
+
+  // Plans open inside the conversation, not on their own page.
+  const showPlans = () => {
+    const store = useChatStore.getState();
+    const recent = store.conversations.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    const id = conversationId ?? recent?.id ?? store.createConversation();
+    openPanel(id, routes.plans);
+    router.push(`${routes.chat}?c=${id}`);
   };
 
   return (
@@ -173,7 +184,7 @@ export function VoiceView() {
         {blocked && (
           <div className="space-y-2 text-center">
             <p className="text-[13px] font-bold">سهمیهٔ رایگان تمام شده است.</p>
-            <ButtonLink href={routes.plans} variant="secondary">مشاهده و خرید اشتراک</ButtonLink>
+            <Button variant="secondary" onClick={showPlans}>مشاهده و خرید اشتراک</Button>
           </div>
         )}
         <Notice secure>نسخه نمایشی: گفتگو شبیه‌سازی می‌شود و صدایی ضبط یا ارسال نمی‌شود.</Notice>

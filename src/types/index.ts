@@ -28,6 +28,10 @@ export interface ChatMessage {
   actions?: ActionCard[];
   suggestions?: string[];
   promo?: CoursePromo;
+  /** A screen (areas, course, checkout…) shown inside the conversation, by its route. */
+  panel?: string;
+  panelTrail?: string[];
+  panelClosed?: boolean;
   status?: "streaming" | "done" | "stopped" | "error";
 }
 
