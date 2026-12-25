@@ -60,8 +60,16 @@ function playDevice(text: string, voice: SpeechSynthesisVoice) {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.voice = voice;
     utterance.lang = voice.lang;
-    utterance.onend = utterance.onerror = () => resolve();
-    interrupt = resolve;
+    // Chrome sometimes never reports the end of an utterance; don't wait forever.
+    const guard = setTimeout(() => resolve(), 3000 + text.length * 120);
+    const done = () => {
+      clearTimeout(guard);
+      resolve();
+    };
+    utterance.onend = utterance.onerror = done;
+    interrupt = done;
+    // A synth left paused by a previous cancel stays silent until it is resumed.
+    window.speechSynthesis.resume?.();
     window.speechSynthesis.speak(utterance);
   });
 }
@@ -92,7 +100,7 @@ export function createSpeaker(messageId: string) {
       } catch {
         if (mine !== generation) return;
         stopSpeaking();
-        useUiStore.getState().showToast("پخش صدای فارسی ممکن نشد؛ متن پاسخ کامل نوشته می‌شود.");
+        useUiStore.getState().showToast("صدای فارسی روی این دستگاه نیست؛ پاسخ نوشته می‌شود. برای شنیدن، کلید AI_API_KEY را روی سرور بگذار.");
       }
     });
   };
@@ -125,6 +133,13 @@ export function createSpeaker(messageId: string) {
       void queue.then(() => {
         if (mine === generation) useUiStore.getState().setSpeaking(null);
       });
+    },
+    /** Resolves once everything queued has been played (or stopped). */
+    done() {
+      return queue.then(
+        () => undefined,
+        () => undefined,
+      );
     },
   };
 }

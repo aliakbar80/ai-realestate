@@ -54,7 +54,7 @@ class LiveSession implements VoiceSession {
     this.listen();
   }
 
-  private listen() {
+  private listen(attempt = 0) {
     if (this.closed || this.muted || this.paused) return;
     this.listening = dictate({
       onText: (text) => this.emit({ type: "user-transcript", text, final: false }),
@@ -65,17 +65,27 @@ class LiveSession implements VoiceSession {
         if (text) void this.ask(text);
         else this.listen();
       },
-      // Ended rather than retried, so a blocked microphone can't loop.
-      onError: (message) => {
+      onError: (message, kind) => {
         this.listening = null;
+        if (this.closed) return;
+        // A pause ends the browser's recognition, and a failed service may come back:
+        // keep the conversation open and listen again instead of dropping the call.
+        if (kind === "silent") return this.resume();
         useUiStore.getState().showToast(message);
+        if (kind === "unavailable") return this.resume(800);
         this.emit({ type: "disconnected" });
       },
     });
-    if (!this.listening) {
-      useUiStore.getState().showToast("این مرورگر اجازهٔ ضبط صدا نمی‌دهد؛ گفتگو را متنی ادامه بده.");
-      this.emit({ type: "disconnected" });
-    }
+    if (this.listening) return;
+    // The previous turn may still be closing the microphone: try again before giving up.
+    if (attempt < 2) return this.resume(600, attempt + 1);
+    useUiStore.getState().showToast("میکروفون باز نشد؛ یک بار دیگر «اتصال دوباره» را بزن یا متنی بپرس.");
+    this.emit({ type: "disconnected" });
+  }
+
+  private resume(delay = 300, attempt = 0) {
+    if (this.closed || this.muted || this.paused) return;
+    setTimeout(() => this.listen(attempt), delay);
   }
 
   private async ask(question: string) {
@@ -113,26 +123,12 @@ class LiveSession implements VoiceSession {
     if (this.turn !== turn) return;
     const said = (role: ChatMessage["role"], text: string): ChatMessage => ({ id: createId("msg"), role, text, createdAt: new Date().toISOString(), source: "voice", status: "done" });
     if (answer) this.history = [...this.history, said("user", question), said("assistant", answer)].slice(-8);
-    await this.whenSilent();
+    if (!answer) useUiStore.getState().showToast("پاسخی نیامد؛ یک بار دیگر بپرس.");
+    // Wait for the voice to finish, then let the microphone open so it doesn't record the reply.
+    await Promise.race([speaker.done(), new Promise((resolve) => setTimeout(resolve, 20_000))]);
     if (this.closed || this.turn !== turn) return;
     this.emit({ type: "speech-ended" });
-    this.listen();
-  }
-
-  /** Resolves when the reply has been read out, or after 30 s if the audio engine stalls. */
-  private whenSilent() {
-    if (useUiStore.getState().speakingId === null) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      const timer = setTimeout(finish, 30_000);
-      const unsubscribe = useUiStore.subscribe((state) => {
-        if (state.speakingId === null) finish();
-      });
-      function finish() {
-        clearTimeout(timer);
-        unsubscribe();
-        resolve();
-      }
-    });
+    setTimeout(() => this.listen(), 300);
   }
 
   /** Stops what is happening now; the conversation waits for the user. */
