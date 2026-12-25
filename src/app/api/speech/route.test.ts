@@ -17,6 +17,8 @@ describe("speech route", () => {
     delete process.env.AI_API_KEY;
     delete process.env.AI_TTS_MODEL;
     delete process.env.AI_TTS_VOICE;
+    delete process.env.TTSMAKER_API_KEY;
+    delete process.env.TTSMAKER_VOICE_ID;
   });
 
   it("stays quiet when there is no key", async () => {
@@ -50,6 +52,49 @@ describe("speech route", () => {
     expect(response.headers.get("Content-Type")).toBe("audio/mpeg");
     const models = fetchMock.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)).model);
     expect(models).toEqual(["gemini-3.8-flash-tts", "gpt-4o-mini-tts"]);
+  });
+
+  it("reads through TTSMaker when its key is set, and follows the temporary file", async () => {
+    process.env.TTSMAKER_API_KEY = "tk-test";
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes("get-voice-list")) return Response.json({ error_code: 0, voices_detailed_list: [{ id: 777, language: "fa" }] });
+      if (String(url).includes("create-tts-order")) return Response.json({ error_code: 0, audio_download_url: "https://files.test/a.mp3" });
+      if (String(url).startsWith("https://files.test/")) return respond(MP3);
+      throw new Error(`unexpected ${url} ${init?.method}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await ask();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("audio/mpeg");
+    const order = fetchMock.mock.calls.find(([url]) => String(url).includes("create-tts-order"));
+    expect(JSON.parse(String(order?.[1]?.body))).toMatchObject({ voice_id: 777, audio_format: "mp3" });
+  });
+
+  it("falls back to GapGPT when TTSMaker refuses", async () => {
+    process.env.TTSMAKER_API_KEY = "tk-test";
+    process.env.TTSMAKER_VOICE_ID = "777";
+    process.env.AI_API_KEY = "sk-test";
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).includes("create-tts-order")) return Response.json({ error_code: -1, error_summary: "API_KEY_VERIFICATION_ERROR" });
+      return respond(WAV);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await ask();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("audio/wav");
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/audio/speech"))).toBe(true);
+  });
+
+  it("still answers when only TTSMaker is configured", async () => {
+    process.env.TTSMAKER_API_KEY = "tk-test";
+    process.env.TTSMAKER_VOICE_ID = "777";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => (String(url).includes("create-tts-order") ? Response.json({ error_code: 0, audio_download_url: "https://files.test/a.mp3" }) : respond(MP3))),
+    );
+    expect((await ask()).status).toBe(200);
   });
 
   it("says why it failed, so the test button can show it", async () => {

@@ -7,9 +7,11 @@ export function GET() {
   return Response.json(
     {
       stt: configured,
-      tts: configured,
+      tts: configured || Boolean(process.env.TTSMAKER_API_KEY),
       // Shown by the «تست صدا» button so a wrong model name is easy to see.
       ttsModel: configured ? process.env.AI_TTS_MODEL || "gemini-3.8-flash-tts" : null,
+      // Which service reads the reply aloud, so the sound check can say it.
+      ttsProvider: process.env.TTSMAKER_API_KEY ? "ttsmaker" : configured ? "gapgpt" : null,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

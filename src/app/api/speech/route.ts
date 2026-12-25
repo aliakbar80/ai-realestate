@@ -28,21 +28,83 @@ function audioType(bytes: Uint8Array) {
   return "audio/wav";
 }
 
+/* ---------- TTSMaker: strong Persian voices, but a Pro plan is required ---------- */
+
+const TTSMAKER = "https://api.ttsmaker.com/v2";
+let ttsmakerVoice: number | null = null;
+
+interface TtsmakerOrder {
+  error_code?: number;
+  error_summary?: string;
+  msg?: string;
+  audio_download_url?: string;
+  audio_download_backup_url?: string;
+  voices_detailed_list?: { id: number; language?: string; name?: string }[];
+}
+
+const ttsmakerError = (data: TtsmakerOrder) => `ttsmaker ${data.error_summary || data.msg || data.error_code}`;
+
+/** The first Persian voice of the account, so only the key has to be set. */
+async function ttsmakerVoiceId(key: string) {
+  if (process.env.TTSMAKER_VOICE_ID) return Number(process.env.TTSMAKER_VOICE_ID);
+  if (ttsmakerVoice) return ttsmakerVoice;
+  const response = await fetch(`${TTSMAKER}/get-voice-list?language=fa&api_key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(15_000) });
+  const data = (await response.json()) as TtsmakerOrder;
+  if (data.error_code !== 0) throw new Error(ttsmakerError(data));
+  const voice = data.voices_detailed_list?.find((v) => (v.language ?? "fa") === "fa") ?? data.voices_detailed_list?.[0];
+  if (!voice) throw new Error("ttsmaker: no Persian voice in the account");
+  ttsmakerVoice = voice.id;
+  return voice.id;
+}
+
+/** TTSMaker answers with a temporary file URL, so the audio is fetched here and streamed through. */
+async function ttsmakerClip(text: string, key: string, signal: AbortSignal) {
+  const voiceId = await ttsmakerVoiceId(key);
+  const order = await fetch(`${TTSMAKER}/create-tts-order`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+    body: JSON.stringify({ api_key: key, text, voice_id: voiceId, audio_format: "mp3", audio_high_quality: 1 }),
+  });
+  const data = (await order.json()) as TtsmakerOrder;
+  const url = data.audio_download_url ?? data.audio_download_backup_url;
+  if (data.error_code !== 0 || !url) throw new Error(ttsmakerError(data));
+  const audio = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!audio.ok) throw new Error(`ttsmaker file ${audio.status}`);
+  const bytes = new Uint8Array(await audio.arrayBuffer());
+  if (!bytes.length) throw new Error("ttsmaker: empty audio");
+  return bytes;
+}
+
 /** Persian text-to-speech for devices without a Persian voice. Paid per use. */
 export async function POST(request: Request) {
   const apiKey = process.env.AI_API_KEY;
   // Not an error for the browser: the reply just stays text.
-  if (!apiKey) return new Response(null, { status: 204 });
+  if (!apiKey && !process.env.TTSMAKER_API_KEY) return new Response(null, { status: 204 });
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) return Response.json({ error: "invalid request" }, { status: 400 });
 
   const base = (process.env.AI_BASE_URL || "https://api.gapgpt.ir/v1").replace(/\/$/, "");
   const errors: string[] = [];
-  for (const attempt of attempts()) {
+  const gapgptKey = apiKey;
+
+  // TTSMaker first when it is configured: its Persian voices are the best of the three.
+  const ttsmakerKey = process.env.TTSMAKER_API_KEY;
+  if (ttsmakerKey) {
+    try {
+      const bytes = await ttsmakerClip(body.data.text, ttsmakerKey, request.signal);
+      return new Response(bytes, { headers: { "Content-Type": audioType(bytes), "Cache-Control": "no-store" } });
+    } catch (error) {
+      if (request.signal.aborted) return new Response(null, { status: 499 });
+      errors.push(error instanceof Error ? error.message : String(error));
+      console.error("ttsmaker failed, trying the next voice:", errors.at(-1));
+    }
+  }
+  for (const attempt of gapgptKey ? attempts() : []) {
     try {
       const response = await fetch(`${base}/audio/speech`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${gapgptKey}`, "Content-Type": "application/json" },
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(45_000)]),
         body: JSON.stringify({ model: attempt.model, voice: attempt.voice, input: body.data.text, response_format: "wav" }),
       });

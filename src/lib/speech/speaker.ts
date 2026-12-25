@@ -121,6 +121,17 @@ export function createSpeaker(messageId: string) {
   let started = false;
   useUiStore.getState().setSpeaking(messageId);
 
+  // One server request at a time: TTSMaker allows only one per second per key.
+  let clipQueue: Promise<void> = Promise.resolve();
+  const queueClip = (text: string, signal: AbortSignal) => {
+    const clip = clipQueue.then(() => serverClip(text, signal));
+    clipQueue = clip.then(
+      () => undefined,
+      () => undefined,
+    );
+    return clip;
+  };
+
   const say = (raw: string) => {
     // Markdown signs would be read out loud.
     const sentence = raw.replace(/[*#_`|]/g, " ").trim();
@@ -128,7 +139,7 @@ export function createSpeaker(messageId: string) {
     started = true;
     const voice = deviceVoice();
     // Fetched straight away, so the next sentence is ready when this one ends.
-    const clip = voice ? null : serverClip(sentence, signal);
+    const clip = voice ? null : queueClip(sentence, signal);
     clip?.catch(() => {});
     queue = queue.then(async () => {
       if (mine !== generation) return;
