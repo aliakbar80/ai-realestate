@@ -30,6 +30,8 @@ async function reply(conversationId: string, text: string, event?: "profile-save
   const speaker = voice ? createSpeaker(id) : null;
 
   let parts: MessagePart[] = [];
+  // A card that arrives before any words waits: the message reads first, then its tool result.
+  let waiting: MessagePart[] = [];
   const show = (next: MessagePart[]) => {
     parts = next;
     const answer = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
@@ -45,12 +47,25 @@ async function reply(conversationId: string, text: string, event?: "profile-save
       } else if (chunk.type === "block") {
         if (chunk.block.kind === "courses" && !preferences.courseSuggestions) continue;
         speaker?.flush();
-        show([...parts, { type: "block", block: chunk.block }]);
+        const card: MessagePart = { type: "block", block: chunk.block };
+        if (parts.some((part) => part.type === "text")) show([...parts, card]);
+        else waiting.push(card);
       } else if (chunk.type === "delta") {
         speaker?.push(chunk.text);
         const last = parts.at(-1);
-        show(last?.type === "text" ? [...parts.slice(0, -1), { type: "text", text: last.text + chunk.text }] : [...parts, { type: "text", text: chunk.text }]);
+        const withText: MessagePart[] = last?.type === "text" ? [...parts.slice(0, -1), { type: "text", text: last.text + chunk.text }] : [...parts, { type: "text", text: chunk.text }];
+        parts = withText;
+        if (waiting.length) {
+          const held = waiting;
+          waiting = [];
+          show([...parts, ...held]);
+        } else show(parts);
       } else {
+        if (waiting.length) {
+          const held = waiting;
+          waiting = [];
+          show([...parts, ...held]);
+        }
         speaker?.finish();
         const actions = preferences.courseSuggestions ? chunk.actions : chunk.actions?.filter((a) => !a.href.startsWith("/courses"));
         const promo = event ? undefined : pickPromo(text, history, useAdminStore.getState().promo, preferences.courseSuggestions);

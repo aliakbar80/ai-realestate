@@ -233,10 +233,7 @@ export interface ToolCall {
   args: Record<string, unknown>;
 }
 
-/**
- * Function-calling definitions for a language model. Every definition costs tokens on every request,
- * so pass the groups that fit the question when you can.
- */
+/** Function-calling definitions for a language model. The model is told about every tool and picks. */
 export const toolDefinitions = (groups?: ToolGroup[]) =>
   Object.entries(TOOLS)
     .filter(([, t]) => !groups || groups.includes(t.group))

@@ -424,6 +424,10 @@ await test("assistant tools: typed numbers, capabilities, loan, checklist", asyn
   await page.getByRole("button", { name: /قسط وام ۸۰۰ میلیون ۵ ساله/ }).click();
   await done();
   await see(page, "کل بازپرداخت");
+  // The words of the reply come above the card that holds the tool result.
+  const words = await page.getByText("نتیجه:").last().boundingBox();
+  const card = await page.getByText("کل بازپرداخت").last().boundingBox();
+  assert.ok(words && card && words.y < card.y, "the reply text should be above the tool card");
   await ask("۴ میلیارد نقد دارم");
   await see(page, "با عددی که گفتی");
   await ask("۶۰ متر در جیحون چقدر می‌شود؟");
