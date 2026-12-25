@@ -1,6 +1,7 @@
 import type OpenAI from "openai";
 import { describe, expect, it } from "vitest";
 import type { ChatEvent } from "../types";
+import { toolDefinitions } from "@/features/assistant/tools";
 import { modelReply } from "./model-chat";
 
 /** A client that answers with the given stream chunks, one list per request. */
@@ -49,6 +50,17 @@ describe("model reply", () => {
     const events = await collect(modelReply(bad.client, ["m"], ask("سلام")));
     expect(events.some((e) => e.type === "block")).toBe(false);
     expect(bad.requests[1]!.messages.at(-1)?.content).toContain("error");
+  });
+
+  it("leaves the tool choice to the model, with every tool on offer", async () => {
+    const { client, requests } = fakeClient([{ content: "سلام" }]);
+    await collect(modelReply(client, ["m"], ask("سلام")));
+    const body = requests[0] as unknown as { tools: { function: { name: string } }[]; tool_choice: string; messages: { role: string; content: string }[] };
+    const all = toolDefinitions();
+    expect(body.tools.map((t) => t.function.name)).toEqual(all.map((t) => t.function.name));
+    expect(all.length).toBeGreaterThan(20);
+    expect(body.tool_choice).toBe("auto");
+    expect(body.messages[0]!.content).toContain("خودت تصمیم بگیر");
   });
 
   it("sends gpt-6 the parameters it accepts, and falls back when it is refused", async () => {

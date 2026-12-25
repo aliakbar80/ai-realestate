@@ -4,9 +4,8 @@
  */
 import type OpenAI from "openai";
 import type { ChatCompletionMessageParam, ChatCompletionMessageToolCall } from "openai/resources/chat/completions";
-import { chooseTools } from "@/features/assistant/router";
 import type { ToolContext } from "@/features/assistant/tool-kit";
-import { CORE_TOOL_NAMES, runTool, toolDefinitions, TOOLS } from "@/features/assistant/tools";
+import { runTool, toolDefinitions } from "@/features/assistant/tools";
 import type { ActionCard, ChatBlock } from "@/types";
 import type { ChatEvent } from "../types";
 import { nextQuestions } from "../mock/chat-replies";
@@ -21,6 +20,9 @@ export interface ModelRequest {
 
 const SYSTEM = `تو «ملک‌آرا»، مشاور خرید و اجارهٔ ملک هستی و فقط فارسی جواب می‌دهی.
 - هیچ عددی را خودت حساب یا حدس نزن؛ برای هر محاسبه و داده از ابزارها استفاده کن. همهٔ مبلغ‌ها به تومان‌اند.
+- فهرست ابزارها همراه هر درخواست به تو داده می‌شود؛ خودت تصمیم بگیر کدام لازم است و چه زمانی. هیچ ابزاری خودکار صدا زده نمی‌شود.
+- برای سلام و احوال‌پرسی، گفتگوی ساده و پرسشی که با دانستن عمومی جواب می‌شود ابزار صدا نزن؛ همان ابزار فقط برای عدد و داده و کار مشخص است.
+- پیش از هر ابزار یک جملهٔ کوتاه بنویس که چه می‌خواهی حساب کنی یا بررسی کنی؛ حرف تو همیشه پیش از نتیجهٔ ابزار به کاربر می‌رسد.
 - نتیجهٔ ابزار را برنامه به‌صورت جدول به کاربر نشان می‌دهد؛ جدول را تکرار نکن. فقط تحلیل کوتاه و یک قدم بعدی بگو.
 - متن ساده بنویس، بدون Markdown.
 - سود یا رشد قیمت را تضمین نکن. داده‌های محله و نرخ‌ها نمونه‌اند؛ اگر مهم بود بگو.
@@ -29,14 +31,6 @@ const SYSTEM = `تو «ملک‌آرا»، مشاور خرید و اجارهٔ �
 /** GPT-5/6 refuse `max_tokens`, and take tools on this endpoint only with reasoning off. */
 const tuning = (model: string) =>
   /^gpt-[56]/.test(model) ? { temperature: 0.6, max_completion_tokens: 4000, reasoning_effort: "none" as const } : { temperature: 0.6, max_tokens: 4000 };
-
-/** Every definition costs tokens, so narrow the list when the question clearly points somewhere. */
-function toolsFor(text: string) {
-  const groups = new Set(chooseTools(text).map((c) => TOOLS[c.name]!.group));
-  const all = toolDefinitions();
-  if (!groups.size) return all;
-  return all.filter((d) => CORE_TOOL_NAMES.includes(d.function.name) || groups.has(TOOLS[d.function.name]!.group));
-}
 
 const profileKey = (context: ToolContext) => JSON.stringify(context.profile);
 
@@ -59,7 +53,8 @@ export async function* modelReply(client: OpenAI, models: string[], request: Mod
     ...request.history,
     { role: "user", content: event ? "پروفایل مالی‌ام را ذخیره کردم. وضعیت را تحلیل کن و قدم بعدی را بگو." : request.text },
   ];
-  const tools = toolsFor(request.text);
+  // Every tool is offered on every request: choosing one is the model's job, not a keyword match.
+  const tools = toolDefinitions();
   const actions: ActionCard[] = [];
   const shown: ChatBlock[] = [];
 

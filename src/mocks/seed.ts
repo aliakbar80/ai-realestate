@@ -5,7 +5,9 @@ const daysAgo = (days: number, hour = 10) => {
   const date = new Date();
   date.setDate(date.getDate() - days);
   date.setHours(hour, 12, 0, 0);
-  return date.toISOString();
+  // In a timezone behind the machine, "today at 10" is still in the future; a sample
+  // dated ahead would outrank the conversation the user is having right now.
+  return new Date(Math.min(date.getTime(), Date.now() - 3_600_000)).toISOString();
 };
 
 export const DEMO_PROFILE: FinancialProfile = {

@@ -124,8 +124,8 @@ export function mockReply({ text, profile, event, history }: Pick<ChatRequest, "
   else if (first) {
     const basis = first.kind === "power" ? first.basis : context.stated ? "stated" : profile ? "profile" : "sample";
     const usesBudget = ["power", "areas", "compare", "area", "price", "savings", "scenarios"].includes(first.kind);
-    const intro = INTROS[first.kind] ?? (usesBudget ? "نتیجه:" : undefined);
-    if (intro) steps.push({ text: usesBudget ? `${BASIS[basis]}، ${intro}` : intro });
+    const intro = INTROS[first.kind] ?? "نتیجه:";
+    steps.push({ text: usesBudget ? `${BASIS[basis]}، ${intro}` : intro });
   }
   steps.push(...blocks);
 
