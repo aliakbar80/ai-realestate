@@ -271,6 +271,8 @@ await test("voice (live): the microphone is written down, the answer is spoken a
     }
     window.SpeechRecognition = Recogniser;
   });
+  // No spoken audio is needed here; the free Edge voice is a network call we don't want to wait for.
+  await page.route("**/api/speech", (route) => route.fulfill({ status: 204 }));
   await go(page, "/voice?start=1");
   await status(page, "speaking");
   await see(page, "قدرت خرید");

@@ -28,6 +28,19 @@ function audioType(bytes: Uint8Array) {
   return "audio/wav";
 }
 
+/* ---------- Edge TTS: Microsoft's free read-aloud voices, no key ---------- */
+
+/** Edge's Persian neural voices are free to use, but the service is unofficial and may change. */
+async function edgeClip(text: string, signal: AbortSignal) {
+  const { EdgeTTS } = await import("@andresaya/edge-tts");
+  const tts = new EdgeTTS({ timeout: 12_000 });
+  const voice = process.env.EDGE_TTS_VOICE || "fa-IR-DilaraNeural";
+  const { audio } = await tts.generate(text, voice, { signal, timeout: 12_000 });
+  const bytes = new Uint8Array(audio);
+  if (!bytes.length) throw new Error("edge: empty audio");
+  return bytes;
+}
+
 /* ---------- TTSMaker: strong Persian voices, but a Pro plan is required ---------- */
 
 const TTSMAKER = "https://api.ttsmaker.com/v2";
@@ -79,8 +92,10 @@ async function ttsmakerClip(text: string, key: string, signal: AbortSignal) {
 /** Persian text-to-speech for devices without a Persian voice. Paid per use. */
 export async function POST(request: Request) {
   const apiKey = process.env.AI_API_KEY;
+  // Edge speaks for free by default; another provider can be chosen on purpose.
+  const edge = (process.env.TTS_PROVIDER || "edge").toLowerCase() === "edge";
   // Not an error for the browser: the reply just stays text.
-  if (!apiKey && !process.env.TTSMAKER_API_KEY) return new Response(null, { status: 204 });
+  if (!edge && !apiKey && !process.env.TTSMAKER_API_KEY) return new Response(null, { status: 204 });
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) return Response.json({ error: "invalid request" }, { status: 400 });
 
@@ -88,7 +103,19 @@ export async function POST(request: Request) {
   const errors: string[] = [];
   const gapgptKey = apiKey;
 
-  // TTSMaker first when it is configured: its Persian voices are the best of the three.
+  // The free voice first: Microsoft's Persian read-aloud voices need no key.
+  if (edge) {
+    try {
+      const bytes = await edgeClip(body.data.text, request.signal);
+      return new Response(bytes, { headers: { "Content-Type": audioType(bytes), "Cache-Control": "no-store" } });
+    } catch (error) {
+      if (request.signal.aborted) return new Response(null, { status: 499 });
+      errors.push(error instanceof Error ? error.message : String(error));
+      console.error("edge voice failed, trying the next:", errors.at(-1));
+    }
+  }
+
+  // TTSMaker next, when it is configured: its Persian voices are the most natural.
   const ttsmakerKey = process.env.TTSMAKER_API_KEY;
   if (ttsmakerKey) {
     try {

@@ -15,6 +15,7 @@
     "node": ">=20.9"
   },
   "dependencies": {
+    "@andresaya/edge-tts": "^1.9.2",
     "@fontsource-variable/vazirmatn": "^5.3.1",
     "@hookform/resolvers": "^7.0.25",
     "lucide-react": "^1.95.0",
