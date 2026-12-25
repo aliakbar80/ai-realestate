@@ -227,11 +227,18 @@ await test("voice (live): the microphone is written down, the answer is spoken a
       onend = null;
       start() {
         turns += 1;
-        if (turns > 1) return; // one question is enough for the test
-        setTimeout(() => {
-          this.onresult?.({ results: [[{ transcript: "قدرت خرید من چقدر است" }]] });
-          this.onend?.();
-        }, 300);
+        if (turns === 1) {
+          setTimeout(() => {
+            this.onresult?.({ results: [[{ transcript: "قدرت خرید من چقدر است" }]] });
+            this.onend?.();
+          }, 300);
+        } else if (turns === 2) {
+          // Chrome ends a turn when the user pauses; the call must stay open.
+          setTimeout(() => {
+            this.onerror?.({ error: "no-speech" });
+            this.onend?.();
+          }, 200);
+        }
       }
       stop() {
         this.onend?.();
@@ -245,6 +252,8 @@ await test("voice (live): the microphone is written down, the answer is spoken a
   await go(page, "/voice?start=1");
   await status(page, "speaking");
   await see(page, "قدرت خرید");
+  // After a silent pause the same conversation listens again instead of hanging up.
+  await status(page, "listening");
   await button(page, "متن گفتگو").click();
   await page.getByRole("region", { name: "متن گفتگو" }).getByText("قدرت خرید من چقدر است").waitFor();
   await button(page, "متنی").click();

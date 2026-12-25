@@ -9,6 +9,7 @@ import { Notice } from "@/components/ui/notice";
 import { Orb, type OrbMood } from "@/components/voice/orb";
 import { Waveform } from "@/components/voice/waveform";
 import { routes } from "@/constants/routes";
+import { unlockAudio } from "@/lib/speech/speaker";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useMicrophone } from "@/hooks/use-microphone";
 import { useVoiceSession } from "@/hooks/use-voice-session";
@@ -62,10 +63,15 @@ export function VoiceView() {
   const quota = useChatQuota();
   const blocked = hydrated && quota.exhausted;
 
-  const begin = () => start({ demo: wantsDemo });
+  const begin = () => {
+    // Mobile browsers only play sound that a tap started.
+    unlockAudio();
+    start({ demo: wantsDemo });
+  };
 
   useEffect(() => {
     if (!hydrated || !autoStart || blocked) return;
+    unlockAudio();
     start({ demo: wantsDemo });
     return end;
   }, [hydrated, autoStart, blocked, wantsDemo, start, end]);
@@ -152,6 +158,7 @@ export function VoiceView() {
             تمام شد، پاسخ بده
           </Button>
         )}
+        {live && <p className="text-center text-[11px] text-muted">پاسخ‌ها خودکار خوانده می‌شوند.</p>}
         {(status === "speaking" || status === "thinking") && (
           <Button variant="secondary" className="self-center" onClick={stopResponse}>
             <Square size={14} fill="currentColor" aria-hidden /> توقف پاسخ

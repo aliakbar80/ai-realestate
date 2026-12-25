@@ -27,13 +27,20 @@ const MAX_RECORDING = 60_000;
 
 let nativeBroken = false;
 
+/**
+ * - `silent`: nothing was said before the stop (browsers end on silence); just listen again.
+ * - `blocked`: no microphone or no permission; asking again will not help.
+ * - `unavailable`: the recogniser or the server failed; worth one more try, and worth telling.
+ */
+export type DictationError = "silent" | "blocked" | "unavailable";
+
 interface Handlers {
   /** The words heard so far (only the browser's own recognition reports them live). */
   onText: (text: string) => void;
   /** Recording is over and is being turned into text. */
   onProcessing: () => void;
   onEnd: (text: string) => void;
-  onError: (message: string) => void;
+  onError: (message: string, kind: DictationError) => void;
 }
 
 export interface Dictation {
@@ -65,10 +72,12 @@ function recognise(recognition: Recognition, { onText, onEnd, onError }: Handler
   recognition.onerror = ({ error }) => {
     failed = true;
     if (error === "aborted") return;
+    if (error === "no-speech") return onError(ERRORS["no-speech"]!, "silent");
+    if (error === "not-allowed" || error === "audio-capture") return onError(ERRORS[error]!, "blocked");
     if (UNUSABLE.includes(error)) {
       nativeBroken = true;
-      onError("تشخیص گفتار مرورگر در دسترس نیست؛ دوباره میکروفون را بزن تا صدایت ضبط شود.");
-    } else onError(ERRORS[error] ?? "تشخیص گفتار ناموفق بود.");
+      onError("تشخیص گفتار مرورگر در دسترس نیست؛ از این به بعد صدایت ضبط و متن می‌شود.", "unavailable");
+    } else onError("تشخیص گفتار ناموفق بود.", "unavailable");
   };
   recognition.onend = () => onEnd(failed ? "" : text);
   try {
@@ -85,9 +94,9 @@ function record({ onProcessing, onEnd, onError }: Handlers): Dictation | null {
   let stopped = false;
   let aborted = false;
   const request = new AbortController();
-  const fail = (message: string) => {
+  const fail = (message: string, kind: DictationError) => {
     if (aborted) return;
-    onError(message);
+    onError(message, kind);
     onEnd("");
   };
 
@@ -101,7 +110,7 @@ function record({ onProcessing, onEnd, onError }: Handlers): Dictation | null {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
-      return fail((error as Error).name === "NotAllowedError" ? ERRORS["not-allowed"]! : ERRORS["audio-capture"]!);
+      return fail((error as Error).name === "NotAllowedError" ? ERRORS["not-allowed"]! : ERRORS["audio-capture"]!, "blocked");
     }
     const release = () => stream.getTracks().forEach((track) => track.stop());
     // Tapped again (or left) while the permission prompt was open.
@@ -118,18 +127,18 @@ function record({ onProcessing, onEnd, onError }: Handlers): Dictation | null {
       try {
         const body = new Blob(chunks, { type: recorder!.mimeType });
         const response = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": body.type }, body, signal: request.signal });
-        if (response.status === 204) return fail("تبدیل صدا به متن هنوز راه‌اندازی نشده؛ پیامت را بنویس.");
+        if (response.status === 204) return fail("تبدیل صدا به متن روی سرور راه‌اندازی نشده است؛ پیامت را بنویس.", "blocked");
         if (!response.ok) throw new Error(`transcribe ${response.status}`);
         const { text } = (await response.json()) as { text: string };
-        if (!text) return fail(ERRORS["no-speech"]!);
+        if (!text) return fail(ERRORS["no-speech"]!, "silent");
         onEnd(text);
       } catch {
-        fail("تبدیل صدا به متن ناموفق بود.");
+        fail("تبدیل صدا به متن ناموفق بود.", "unavailable");
       }
     };
     recorder.start();
   };
-  void start().catch(() => fail("ضبط صدا ممکن نشد."));
+  void start().catch(() => fail("ضبط صدا ممکن نشد.", "blocked"));
 
   return {
     stop,
