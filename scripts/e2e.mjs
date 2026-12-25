@@ -204,6 +204,28 @@ await test("voice: idle, disconnected on offline, reconnect, end", async (page, 
   await status(page, "idle");
 });
 
+await test("voice: «تست صدا» says which voice will be used", async (page) => {
+  // A device with a Persian voice: the free path must be the one that plays.
+  await page.addInitScript(() => {
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [{ lang: "fa-IR", name: "فارسی دستگاه" }],
+        speak: (utterance) => setTimeout(() => utterance.onend?.(), 30),
+        cancel() {},
+        resume() {},
+      },
+    });
+  });
+  await go(page, "/voice?demo=1");
+  await button(page, "تست صدا").click();
+  await see(page, "با صدای فارسی دستگاه پخش شد");
+});
+
 await test("voice keeps working when microphone permission is denied", async (page) => {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("denied", "NotAllowedError"));

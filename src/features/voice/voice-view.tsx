@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, Mic, MicOff, Pause, Phone, PhoneOff, Play, RotateCcw, Square, Text } from "lucide-react";
+import { MessageCircle, Mic, MicOff, Pause, Phone, PhoneOff, Play, RotateCcw, Square, Text, Volume2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Page } from "@/components/layout/page";
@@ -9,12 +9,13 @@ import { Notice } from "@/components/ui/notice";
 import { Orb, type OrbMood } from "@/components/voice/orb";
 import { Waveform } from "@/components/voice/waveform";
 import { routes } from "@/constants/routes";
-import { unlockAudio } from "@/lib/speech/speaker";
+import { checkVoice, unlockAudio } from "@/lib/speech/speaker";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useMicrophone } from "@/hooks/use-microphone";
 import { useVoiceSession } from "@/hooks/use-voice-session";
 import { cn } from "@/lib/cn";
 import { useChatStore } from "@/stores/chat-store";
+import { useUiStore } from "@/stores/ui-store";
 import { openPanel } from "@/features/chat/open-panel";
 import { useChatQuota } from "@/features/chat/quota";
 import type { VoiceStatus } from "./machine";
@@ -62,6 +63,12 @@ export function VoiceView() {
   const live = status !== "idle" && status !== "disconnected";
   const quota = useChatQuota();
   const blocked = hydrated && quota.exhausted;
+
+  const testSound = async () => {
+    unlockAudio();
+    const result = await checkVoice();
+    useUiStore.getState().showToast(result.message);
+  };
 
   const begin = () => {
     // Mobile browsers only play sound that a tap started.
@@ -159,6 +166,9 @@ export function VoiceView() {
           </Button>
         )}
         {live && <p className="text-center text-[11px] text-muted">پاسخ‌ها خودکار خوانده می‌شوند.</p>}
+        <Button variant="ghost" className="self-center" onClick={testSound}>
+          <Volume2 size={15} aria-hidden /> تست صدا
+        </Button>
         {(status === "speaking" || status === "thinking") && (
           <Button variant="secondary" className="self-center" onClick={stopResponse}>
             <Square size={14} fill="currentColor" aria-hidden /> توقف پاسخ
