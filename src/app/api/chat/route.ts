@@ -54,5 +54,6 @@ export async function POST(request: Request) {
       await events.return(undefined);
     },
   });
-  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
+  // Ask proxies not to compress or hold the stream back: each word should arrive as it is written.
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" } });
 }

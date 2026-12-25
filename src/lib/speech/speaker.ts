@@ -72,12 +72,14 @@ export function createSpeaker(messageId: string) {
   const mine = generation;
   const { signal } = requests;
   let buffer = "";
+  let started = false;
   useUiStore.getState().setSpeaking(messageId);
 
   const say = (raw: string) => {
     // Markdown signs would be read out loud.
     const sentence = raw.replace(/[*#_`|]/g, " ").trim();
     if (!sentence) return;
+    started = true;
     const voice = deviceVoice();
     // Fetched straight away, so the next sentence is ready when this one ends.
     const clip = voice ? null : serverClip(sentence, signal);
@@ -104,7 +106,16 @@ export function createSpeaker(messageId: string) {
   return {
     push(text: string) {
       if (mine !== generation) return;
-      const next = takeSentences(buffer + text);
+      buffer += text;
+      // The first piece is short so the voice starts soon; later ones are longer (fewer requests).
+      if (!started) {
+        const first = takeSentences(buffer, 15);
+        if (!first.ready.length) return;
+        const [head, ...others] = first.ready;
+        buffer = [...others, first.rest].join(" ");
+        say(head!);
+      }
+      const next = takeSentences(buffer);
       buffer = next.rest;
       next.ready.forEach(say);
     },
