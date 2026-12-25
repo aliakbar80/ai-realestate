@@ -4,5 +4,13 @@
  */
 export function GET() {
   const configured = Boolean(process.env.AI_API_KEY);
-  return Response.json({ stt: configured, tts: configured }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json(
+    {
+      stt: configured,
+      tts: configured,
+      // Shown by the «تست صدا» button so a wrong model name is easy to see.
+      ttsModel: configured ? process.env.AI_TTS_MODEL || "gemini-3.8-flash-tts" : null,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

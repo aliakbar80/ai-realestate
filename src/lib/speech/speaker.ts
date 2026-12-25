@@ -13,7 +13,21 @@ let player: HTMLAudioElement | null = null;
 let interrupt: (() => void) | null = null;
 let requests = new AbortController();
 
-const deviceVoice = () => window.speechSynthesis?.getVoices().find((v) => v.lang.toLowerCase().startsWith("fa"));
+let voices: SpeechSynthesisVoice[] = [];
+
+/** Browsers load the voice list a moment after the page opens; keep it fresh. */
+function loadVoices() {
+  voices = window.speechSynthesis?.getVoices() ?? [];
+  return voices;
+}
+
+const isPersian = (voice: SpeechSynthesisVoice) => (voice.lang ?? "").toLowerCase().startsWith("fa") || /persian|farsi/i.test(voice.name);
+
+/** The device's own Persian voice, if it has one: free and instant. */
+const deviceVoice = () => {
+  if (!voices.some(isPersian)) loadVoices();
+  return voices.find(isPersian);
+};
 
 /** Mobile browsers only play sound that was started by a tap: call this inside one. */
 export function unlockAudio() {
@@ -21,7 +35,8 @@ export function unlockAudio() {
   player.src = SILENCE;
   void player.play().catch(() => {});
   if (window.speechSynthesis) {
-    window.speechSynthesis.getVoices();
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
     window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
   }
 }
@@ -39,7 +54,12 @@ export function stopSpeaking() {
 
 async function serverClip(text: string, signal: AbortSignal) {
   const response = await fetch("/api/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal });
-  if (!response.ok || response.status === 204) throw new Error(`speech ${response.status}`);
+  if (response.status === 204) throw new Error("کلید صدا روی سرور تنظیم نشده (AI_API_KEY).");
+  if (!response.ok) {
+    // The route answers with the provider's reason, which is what the user needs to see.
+    const reason = (await response.json().catch(() => null)) as { reason?: string } | null;
+    throw new Error(reason?.reason || `سرور صدا خطا داد (${response.status}).`);
+  }
   return URL.createObjectURL(await response.blob());
 }
 
@@ -74,6 +94,24 @@ function playDevice(text: string, voice: SpeechSynthesisVoice) {
   });
 }
 
+const CHECK = "سلام. صدای ملک‌آرا را می‌شنوی؟";
+
+/** Tries the device voice, then the server, and says what happened — for the «تست صدا» button. */
+export async function checkVoice(): Promise<{ ok: boolean; message: string }> {
+  stopSpeaking();
+  const voice = deviceVoice();
+  if (voice) {
+    await playDevice(CHECK, voice);
+    return { ok: true, message: `با صدای فارسی دستگاه پخش شد (${voice.name}).` };
+  }
+  try {
+    await playClip(await serverClip(CHECK, new AbortController().signal));
+    return { ok: true, message: "صدای فارسی روی دستگاه نبود؛ با صدای سرور پخش شد." };
+  } catch (error) {
+    return { ok: false, message: `پخش نشد. ${error instanceof Error ? error.message : ""}`.slice(0, 200) };
+  }
+}
+
 /** Feed it text as it arrives. Only one reply is read at a time. */
 export function createSpeaker(messageId: string) {
   stopSpeaking();
@@ -97,10 +135,11 @@ export function createSpeaker(messageId: string) {
       try {
         if (voice) await playDevice(sentence, voice);
         else await playClip(await clip!);
-      } catch {
+      } catch (error) {
         if (mine !== generation) return;
         stopSpeaking();
-        useUiStore.getState().showToast("صدای فارسی روی این دستگاه نیست؛ پاسخ نوشته می‌شود. برای شنیدن، کلید AI_API_KEY را روی سرور بگذار.");
+        const reason = error instanceof Error ? error.message : "";
+        useUiStore.getState().showToast(`صدای پاسخ پخش نشد. ${reason}`.slice(0, 160));
       }
     });
   };
