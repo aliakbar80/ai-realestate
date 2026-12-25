@@ -160,9 +160,10 @@ await test("intake wizard validates, computes buying power and can be edited", a
   assert.equal(await page.getByTestId("buying-power").innerText(), "۴٫۵ میلیارد تومان");
 });
 
-await test("voice: home → listening → thinking → speaking, mute, pause, transcript, switch to chat", async (page) => {
-  await go(page, "/");
-  await page.getByRole("link", { name: /با من حرف بزن/ }).click();
+await test("voice (sample): listening → thinking → speaking, mute, pause, transcript, switch to chat", async (page) => {
+  // `demo=1` plays the scripted sample: headless Chrome has no microphone and no speech service.
+  await go(page, "/voice?start=1&demo=1");
+  await see(page, "این مرورگر نمی‌تواند صدا را بشنود");
   await status(page, "listening");
   await page.screenshot({ path: `${SHOTS}/voice-listening.png` });
   await button(page, "بی‌صدا").click();
@@ -188,7 +189,7 @@ await test("voice: home → listening → thinking → speaking, mute, pause, tr
 });
 
 await test("voice: idle, disconnected on offline, reconnect, end", async (page, context) => {
-  await go(page, "/voice");
+  await go(page, "/voice?demo=1");
   await status(page, "idle");
   await page.screenshot({ path: `${SHOTS}/voice-idle.png` });
   await button(page, "شروع").click();
@@ -207,11 +208,48 @@ await test("voice keeps working when microphone permission is denied", async (pa
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
   });
-  await go(page, "/voice");
+  await go(page, "/voice?demo=1");
   await button(page, "شروع").click();
   await button(page, "استفاده از میکروفون دستگاه (اختیاری)").click();
   await see(page, "اجازه میکروفون داده نشد.");
   await status(page, "thinking");
+});
+
+await test("voice (live): the microphone is written down, the answer is spoken and kept in the chat", async (page) => {
+  // Chrome writes speech down itself for free; this stands in for its recogniser.
+  await page.addInitScript(() => {
+    let turns = 0;
+    class Recogniser {
+      lang = "";
+      interimResults = false;
+      onresult = null;
+      onerror = null;
+      onend = null;
+      start() {
+        turns += 1;
+        if (turns > 1) return; // one question is enough for the test
+        setTimeout(() => {
+          this.onresult?.({ results: [[{ transcript: "قدرت خرید من چقدر است" }]] });
+          this.onend?.();
+        }, 300);
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.onend?.();
+      }
+    }
+    window.SpeechRecognition = Recogniser;
+  });
+  await go(page, "/voice?start=1");
+  await status(page, "speaking");
+  await see(page, "قدرت خرید");
+  await button(page, "متن گفتگو").click();
+  await page.getByRole("region", { name: "متن گفتگو" }).getByText("قدرت خرید من چقدر است").waitFor();
+  await button(page, "متنی").click();
+  await page.waitForURL(/\/chat\?c=/);
+  await see(page, "قدرت خرید من چقدر است");
 });
 
 await test("areas: detail, save, saved list, compare, scenario, market", async (page) => {
