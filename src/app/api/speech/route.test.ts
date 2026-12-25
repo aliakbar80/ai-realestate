@@ -119,7 +119,7 @@ describe("speech route", () => {
     process.env.TTSMAKER_API_KEY = "tk-test";
     process.env.TTSMAKER_VOICE_ID = "777";
     process.env.AI_API_KEY = "sk-test";
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: string) => {
       if (String(url).includes("create-tts-order")) return Response.json({ error_code: -1, error_summary: "API_KEY_VERIFICATION_ERROR" });
       return respond(WAV);
     });
@@ -137,7 +137,7 @@ describe("speech route", () => {
     process.env.TTSMAKER_VOICE_ID = "777";
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string, _init?: RequestInit) =>
+      vi.fn(async (url: string) =>
         String(url).includes("create-tts-order") ? Response.json({ error_code: 0, audio_download_url: "https://files.test/a.mp3" }) : respond(MP3),
       ),
     );

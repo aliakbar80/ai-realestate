@@ -15,6 +15,8 @@ export interface ModelRequest {
   history: { role: "user" | "assistant"; content: string }[];
   context: ToolContext;
   detailed?: boolean;
+  /** The answer is read aloud: no tables to point at, and numbers must be in the sentences. */
+  voice?: boolean;
   event?: "profile-saved";
 }
 
@@ -27,6 +29,9 @@ const SYSTEM = `تو «ملک‌آرا»، مشاور خرید و اجارهٔ �
 - متن ساده بنویس، بدون Markdown.
 - سود یا رشد قیمت را تضمین نکن. داده‌های محله و نرخ‌ها نمونه‌اند؛ اگر مهم بود بگو.
 - فقط دربارهٔ ملک، پول خرید و موضوعات مرتبط کمک کن.`;
+
+/** Read aloud, so nothing may be left to a table the listener can't see. */
+const VOICE = `\n- این پاسخ شنیده می‌شود، نه خوانده: عددهای مهم و نتیجهٔ ابزار را داخل جمله بگو، به جدول یا کارت ارجاع نده و جمله‌ها کوتاه باشند.`;
 
 /** GPT-5/6 refuse `max_tokens`, and take tools on this endpoint only with reasoning off. */
 const tuning = (model: string) =>
@@ -49,7 +54,13 @@ const parseArgs = (raw: string): unknown => {
 export async function* modelReply(client: OpenAI, models: string[], request: ModelRequest, signal?: AbortSignal): AsyncGenerator<ChatEvent> {
   const { context, event } = request;
   const messages: ChatCompletionMessageParam[] = [
-    { role: "system", content: SYSTEM + (request.detailed ? "\n- توضیح را کامل‌تر بده و فرض‌ها را بگو." : "\n- کوتاه جواب بده: حداکثر چهار جمله.") },
+    {
+      role: "system",
+      content:
+        SYSTEM +
+        (request.detailed ? "\n- توضیح را کامل‌تر بده و فرض‌ها را بگو." : "\n- کوتاه جواب بده: حداکثر چهار جمله.") +
+        (request.voice ? VOICE : ""),
+    },
     ...request.history,
     { role: "user", content: event ? "پروفایل مالی‌ام را ذخیره کردم. وضعیت را تحلیل کن و قدم بعدی را بگو." : request.text },
   ];

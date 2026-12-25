@@ -112,8 +112,11 @@ export async function checkVoice(): Promise<{ ok: boolean; message: string }> {
   }
 }
 
-/** Feed it text as it arrives. Only one reply is read at a time. */
-export function createSpeaker(messageId: string) {
+/**
+ * Feed it text as it arrives. Only one reply is read at a time.
+ * `onStart` fires when the first sound actually plays, which can be a moment after the text.
+ */
+export function createSpeaker(messageId: string, options?: { onStart?: () => void }) {
   stopSpeaking();
   const mine = generation;
   const { signal } = requests;
@@ -132,6 +135,7 @@ export function createSpeaker(messageId: string) {
     return clip;
   };
 
+  let heard = false;
   const say = (raw: string) => {
     // Markdown signs would be read out loud.
     const sentence = raw.replace(/[*#_`|]/g, " ").trim();
@@ -144,6 +148,10 @@ export function createSpeaker(messageId: string) {
     queue = queue.then(async () => {
       if (mine !== generation) return;
       try {
+        if (!heard) {
+          heard = true;
+          options?.onStart?.();
+        }
         if (voice) await playDevice(sentence, voice);
         else await playClip(await clip!);
       } catch (error) {

@@ -102,22 +102,38 @@ class LiveSession implements VoiceSession {
     this.emit({ type: "thinking" });
     const controller = new AbortController();
     this.reply = controller;
-    const speaker = createSpeaker("voice");
+    // The words stay hidden until the voice is actually heard, so text never runs ahead of the sound.
+    let heard = false;
+    const speaker = createSpeaker("voice", {
+      onStart: () => {
+        if (this.turn !== turn) return;
+        heard = true;
+        this.emit({ type: "assistant-speech", text: answer, final: false });
+      },
+    });
     let answer = "";
     try {
       for await (const chunk of this.chat.streamReply(
-        { conversationId: "voice", history: this.history, text: question, profile: this.profile, answerStyle: "concise" },
+        { conversationId: "voice", history: this.history, text: question, profile: this.profile, answerStyle: "concise", voice: true },
         controller.signal,
       )) {
         if (this.turn !== turn) break;
+        if (chunk.type === "block") {
+          this.emit({ type: "block", block: chunk.block });
+          continue;
+        }
         if (chunk.type !== "delta") continue;
         answer += chunk.text;
         speaker.push(chunk.text);
-        this.emit({ type: "assistant-speech", text: answer, final: false });
+        // Waiting for the first sound: say so instead of showing words nobody hears yet.
+        if (!heard) this.emit({ type: "preparing" });
+        else this.emit({ type: "assistant-speech", text: answer, final: false });
       }
     } catch {
       // Stopped or failed: whatever was said so far stays on screen.
     }
+    // No sound could be made (no voice, no key): show the words rather than stay silent.
+    if (!heard && answer) this.emit({ type: "assistant-speech", text: answer, final: false });
     speaker.finish();
     this.reply = null;
     if (this.turn !== turn) return;

@@ -153,6 +153,12 @@ export function VoiceView() {
         </div>
         <Waveform active={status === "listening" || status === "speaking"} level={status === "listening" && mic.status === "on" ? mic.level : null} tone={status === "speaking" ? "primary" : "teal"} />
 
+        {model.preparing && (
+          <p data-testid="voice-preparing" className="text-center text-[11px] text-muted">
+            پاسخ آماده است؛ صدایش که آماده شود می‌شنوی.
+          </p>
+        )}
+
         {(model.userText || model.assistantText) && live && (
           <div className="space-y-2 text-center text-sm leading-7">
             {model.userText && <p className="text-muted">«{model.userText}»</p>}

@@ -7,6 +7,8 @@ export interface VoiceModel {
   phase: VoicePhase;
   muted: boolean;
   paused: boolean;
+  /** The words are ready and the first sound hasn't started yet. */
+  preparing: boolean;
   userText: string;
   assistantText: string;
 }
@@ -19,7 +21,7 @@ export type VoiceAction =
   | { type: "toggle-pause" }
   | { type: "stop-response" };
 
-export const initialVoice: VoiceModel = { phase: "idle", muted: false, paused: false, userText: "", assistantText: "" };
+export const initialVoice: VoiceModel = { phase: "idle", muted: false, paused: false, preparing: false, userText: "", assistantText: "" };
 
 export function voiceReducer(model: VoiceModel, action: VoiceAction): VoiceModel {
   if (action.type === "start") return { ...initialVoice, phase: "connecting" };
@@ -41,10 +43,14 @@ export function voiceReducer(model: VoiceModel, action: VoiceAction): VoiceModel
       return { ...model, userText: action.text, assistantText: model.phase === "listening" ? "" : model.assistantText };
     case "thinking":
       return { ...model, phase: "thinking", assistantText: "" };
+    case "preparing":
+      return { ...model, phase: "thinking", preparing: true };
     case "assistant-speech":
-      return { ...model, phase: "speaking", assistantText: action.text };
+      return { ...model, phase: "speaking", preparing: false, assistantText: action.text };
     case "speech-ended":
-      return { ...model, phase: "listening", userText: "" };
+      return { ...model, phase: "listening", preparing: false, userText: "" };
+    case "block":
+      return model;
     case "stop-response":
       return model.phase === "speaking" || model.phase === "thinking" ? { ...model, paused: false } : model;
     case "demo":

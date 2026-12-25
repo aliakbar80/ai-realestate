@@ -16,6 +16,7 @@ const Body = z.object({
     .nullable(),
   stated: z.object({ cash: money, gold: money }).optional(),
   detailed: z.boolean().optional(),
+  voice: z.boolean().optional(),
   event: z.literal("profile-saved").optional(),
 });
 
