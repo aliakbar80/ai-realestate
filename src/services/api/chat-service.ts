@@ -45,6 +45,7 @@ export class ApiChatService implements ChatService {
           profile: request.profile,
           stated: request.event ? undefined : statedBefore(request.history, JSON.stringify(request.profile)),
           detailed: request.answerStyle === "detailed",
+          voice: request.voice,
           event: request.event,
         }),
       });

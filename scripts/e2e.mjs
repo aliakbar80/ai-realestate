@@ -283,6 +283,8 @@ await test("voice (live): the microphone is written down, the answer is spoken a
   await button(page, "متنی").click();
   await page.waitForURL(/\/chat\?c=/);
   await see(page, "قدرت خرید من چقدر است");
+  // The tools of the text chat were used here too, and their card is kept in the history.
+  await page.getByTestId("chat-power").first().waitFor();
 });
 
 await test("areas: detail, save, saved list, compare, scenario, market", async (page) => {

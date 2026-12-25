@@ -22,6 +22,8 @@ export interface ChatRequest {
   text: string;
   profile: FinancialProfile | null;
   answerStyle?: "concise" | "detailed";
+  /** The answer will be read aloud, so the model must say its numbers in sentences. */
+  voice?: boolean;
   /** Something the user did that deserves a follow-up without a typed message. */
   event?: "profile-saved";
 }
@@ -43,6 +45,10 @@ export type VoiceEvent =
   | { type: "assistant-speech"; text: string; final: boolean }
   | { type: "speech-ended" }
   | { type: "disconnected" }
+  /** The answer is written but its voice is still being made. */
+  | { type: "preparing" }
+  /** A computed card, kept for the chat history. */
+  | { type: "block"; block: ChatBlock }
   /** The browser can't listen here, so the scripted sample is answering. */
   | { type: "demo" };
 

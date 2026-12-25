@@ -7,7 +7,7 @@ import { voiceService } from "@/services";
 import type { VoiceEvent, VoiceSession } from "@/services/types";
 import { useChatStore } from "@/stores/chat-store";
 import { useUserStore } from "@/stores/user-store";
-import type { MessageRole } from "@/types";
+import type { MessagePart, MessageRole } from "@/types";
 
 export interface TranscriptLine {
   id: string;
@@ -25,9 +25,11 @@ export function useVoiceSession() {
   const session = useRef<VoiceSession | null>(null);
   const conversation = useRef<string | null>(null);
   const pendingReply = useRef("");
+  /** Computed cards from the answer, kept so the chat shows them later. */
+  const pendingBlocks = useRef<MessagePart[]>([]);
 
-  const record = useCallback((role: MessageRole, text: string) => {
-    if (!text) return;
+  const record = useCallback((role: MessageRole, text: string, blocks: MessagePart[] = []) => {
+    if (!text && !blocks.length) return;
     const store = useChatStore.getState();
     if (!conversation.current) {
       conversation.current = store.createConversation("گفتگوی صوتی");
@@ -38,6 +40,7 @@ export function useVoiceSession() {
       id,
       role,
       text,
+      parts: [...blocks, ...(text ? [{ type: "text" as const, text }] : [])],
       createdAt: new Date().toISOString(),
       source: "voice",
       status: "done",
@@ -46,13 +49,15 @@ export function useVoiceSession() {
   }, []);
 
   const flushReply = useCallback(() => {
-    record("assistant", pendingReply.current);
+    record("assistant", pendingReply.current, pendingBlocks.current);
     pendingReply.current = "";
+    pendingBlocks.current = [];
   }, [record]);
 
   const onEvent = useCallback(
     (event: VoiceEvent) => {
       if (event.type === "demo") setDemo(true);
+      if (event.type === "block") pendingBlocks.current = [...pendingBlocks.current, { type: "block", block: event.block }];
       if (event.type === "user-transcript" && event.final) record("user", event.text);
       if (event.type === "assistant-speech") pendingReply.current = event.text;
       if (event.type === "speech-ended") flushReply();

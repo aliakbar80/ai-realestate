@@ -52,6 +52,17 @@ describe("model reply", () => {
     expect(bad.requests[1]!.messages.at(-1)?.content).toContain("error");
   });
 
+  it("tells the model that a voice answer is heard, not read", async () => {
+    const { client, requests } = fakeClient([{ content: "سلام" }]);
+    await collect(modelReply(client, ["m"], { ...ask("قدرت خرید من چقدر است"), voice: true }));
+    const sent = requests[0] as unknown as { messages: { role: string; content: string }[] };
+    expect(sent.messages[0]!.content).toContain("شنیده می‌شود");
+
+    const typed = fakeClient([{ content: "سلام" }]);
+    await collect(modelReply(typed.client, ["m"], ask("قدرت خرید من چقدر است")));
+    expect((typed.requests[0] as unknown as { messages: { content: string }[] }).messages[0]!.content).not.toContain("شنیده می‌شود");
+  });
+
   it("leaves the tool choice to the model, with every tool on offer", async () => {
     const { client, requests } = fakeClient([{ content: "سلام" }]);
     await collect(modelReply(client, ["m"], ask("سلام")));
