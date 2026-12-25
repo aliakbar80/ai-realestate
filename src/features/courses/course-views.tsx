@@ -1,11 +1,11 @@
 "use client";
 
-import { BookOpen, CircleCheck, Lock, Pause, Play } from "lucide-react";
-import { useEffect, useState } from "react";
+import { BookOpen, CircleCheck, Copy, Lock, Play } from "lucide-react";
+import { useState } from "react";
 import { useAppRouter } from "@/components/layout/embedded";
 import { Intro, Page } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink, buttonClass } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ListRow } from "@/components/ui/list-row";
 import { Notice } from "@/components/ui/notice";
@@ -13,11 +13,14 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { routes } from "@/constants/routes";
 import { useAsync } from "@/hooks/use-async";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { duration, faNumber, toman } from "@/lib/format";
+import { copyText } from "@/lib/clipboard";
+import { faNumber, toman } from "@/lib/format";
 import { findCourse } from "@/mocks/courses";
 import { commerceService, recommendationService } from "@/services";
 import { useLibraryStore } from "@/stores/library-store";
+import { useUiStore } from "@/stores/ui-store";
 import type { Course } from "@/types";
+import { SPOTPLAYER } from "./spotplayer";
 
 const loadCourses = () => recommendationService.getCourses();
 const useOwned = (slug: string) => useLibraryStore((s) => s.orders.some((o) => o.courseSlug === slug && o.status === "paid"));
@@ -88,45 +91,71 @@ export function CourseView({ course }: { course: Course }) {
 export function PreviewView({ course, lessonIndex }: { course: Course; lessonIndex: number }) {
   const owned = useOwned(course.slug);
   const requested = course.lessons[lessonIndex];
-  const lesson = requested && (requested.free || owned) ? requested : (course.lessons.find((l) => l.free) ?? course.lessons[0]!);
-  const total = lesson.minutes * 60;
-  const [playing, setPlaying] = useState(false);
-  const [seconds, setSeconds] = useState(0);
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => setSeconds((s) => Math.min(total, s + 1)), 1000);
-    return () => clearInterval(timer);
-  }, [playing, total]);
-
+  const lesson = requested && (requested.free || owned) ? requested : course.lessons.find((l) => l.free);
+  // A paid lesson stays closed until the course is bought.
+  if (!lesson) {
+    return (
+      <Page title="درس دوره" back={routes.course(course.slug)}>
+        <Card className="space-y-2 text-center">
+          <Lock size={28} className="mx-auto text-muted" aria-hidden />
+          <h2 className="font-extrabold">این درس پس از خرید باز می‌شود</h2>
+          <p className="text-[13px] leading-6 text-muted">{requested?.title ?? "درس‌های این دوره برای خریداران است."}</p>
+        </Card>
+        <ButtonLink href={routes.course(course.slug)} full>
+          خرید دوره
+        </ButtonLink>
+      </Page>
+    );
+  }
   return (
     <Page title={lesson.free ? "نمونه رایگان" : "درس دوره"} back={routes.course(course.slug)}>
-      <div data-theme="dark" className="orb-card grid aspect-video place-items-center rounded-card text-fg">
-        <button
-          type="button"
-          onClick={() => setPlaying((p) => !p)}
-          aria-label={playing ? "توقف" : "پخش آزمایشی"}
-          className="grid size-16 place-items-center rounded-full bg-primary text-white"
-        >
-          {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-        </button>
-      </div>
-      <label className="block">
-        <span className="sr-only">موقعیت پخش</span>
-        <input type="range" min={0} max={total} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="h-8 w-full accent-primary" />
-      </label>
-      <p className="flex justify-between text-xs text-muted">
-        <span>{duration(seconds)}</span>
-        <span>{duration(total)}</span>
-      </p>
-      <Intro title={lesson.title} description={lesson.description} />
-      <Notice>ویدیوی واقعی در این نسخه وجود ندارد؛ پخش‌کننده فقط پیشرفت را شبیه‌سازی می‌کند.</Notice>
+      <Intro eyebrow={course.title} title={lesson.title} description={`${faNumber(lesson.minutes)} دقیقه · ${lesson.description}`} />
+      <SpotplayerCard license={course.spotLicense} url={course.spotUrl} />
       {!owned && (
         <ButtonLink href={routes.course(course.slug)} full>
-          مشاهده دوره کامل
+          خرید دوره برای دیدن همهٔ درس‌ها
         </ButtonLink>
       )}
     </Page>
+  );
+}
+
+/** No player in the site: the lesson is watched in Spotplayer with this license. */
+function SpotplayerCard({ license, url }: { license: string; url?: string }) {
+  const showToast = useUiStore((s) => s.showToast);
+  const copy = async () => showToast((await copyText(license)) ? "کلید کپی شد" : "کپی انجام نشد");
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-center gap-2">
+        <Play size={18} className="text-primary" aria-hidden />
+        <h2 className="font-extrabold">تماشا در اسپات‌پلیر</h2>
+      </div>
+      <p className="text-[13px] leading-6">ویدیوهای دوره فقط داخل اپلیکیشن اسپات‌پلیر پخش می‌شوند. کلید زیر را در برنامه وارد کن تا درس‌ها باز شود.</p>
+      <div className="rounded-control border border-line bg-surface-2 p-3">
+        <span className="text-[11px] text-muted">کلید اسپات‌پلیر</span>
+        <p data-testid="spot-license" dir="ltr" className="mt-1 font-mono text-[13px] break-all">
+          {license}
+        </p>
+        <Button variant="secondary" full onClick={copy} className="mt-2 min-h-10 text-[13px]">
+          <Copy size={15} aria-hidden /> کپی کلید
+        </Button>
+      </div>
+      <ol className="list-inside list-decimal space-y-1 text-[13px] leading-6 text-muted">
+        <li>اسپات‌پلیر را نصب یا نسخهٔ وب را باز کن.</li>
+        <li>کلید بالا را بچسبان و تأیید کن.</li>
+        <li>دوره را انتخاب کن و درس را ببین.</li>
+      </ol>
+      <a href={url ?? SPOTPLAYER.web} target="_blank" rel="noreferrer" className={buttonClass("primary", true)}>
+        باز کردن اسپات‌پلیر
+      </a>
+      <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11px] text-primary-text">
+        <a href={SPOTPLAYER.windows} target="_blank" rel="noreferrer">ویندوز</a>
+        <a href={SPOTPLAYER.mac} target="_blank" rel="noreferrer">مک</a>
+        <a href={SPOTPLAYER.android} target="_blank" rel="noreferrer">اندروید</a>
+        <a href={SPOTPLAYER.web} target="_blank" rel="noreferrer">نسخهٔ وب</a>
+      </div>
+      <p className="text-[11px] leading-6 text-muted">کلید به حساب خودت تعلق دارد؛ آن را در اختیار دیگران نگذار.</p>
+    </Card>
   );
 }
 

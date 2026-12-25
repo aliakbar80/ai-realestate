@@ -142,6 +142,10 @@ export interface Course {
   summary: string;
   price: Toman;
   lessons: Lesson[];
+  /** Entered in the Spotplayer app; the videos are not played inside the site. */
+  spotLicense: string;
+  /** Where Spotplayer opens this course, when the provider gives a direct link. */
+  spotUrl?: string;
 }
 
 export type OrderStatus = "paid" | "pending" | "unpaid";
