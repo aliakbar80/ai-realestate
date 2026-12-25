@@ -6,26 +6,11 @@ import { Check, Copy, Mic, RotateCcw, Square, Volume2 } from "lucide-react";
 import { useState } from "react";
 import { PromoCard } from "@/components/chat/promo-card";
 import { ListRow } from "@/components/ui/list-row";
+import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import { timeOfDay } from "@/lib/format";
 import { useUiStore } from "@/stores/ui-store";
 import type { ChatMessage, MessagePart } from "@/types";
-
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // Clipboard API is unavailable in some embedded / insecure contexts.
-    const area = document.createElement("textarea");
-    area.value = text;
-    document.body.append(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
-  }
-}
 
 function Typing() {
   return (

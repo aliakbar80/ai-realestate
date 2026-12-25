@@ -236,19 +236,27 @@ await test("areas: detail, save, saved list, compare, scenario, market", async (
   await see(page, "دلار آزاد");
 });
 
-await test("courses: preview, buy, result, my courses, orders", async (page) => {
+await test("courses: spotplayer preview, buy, result, my courses, orders", async (page) => {
   await go(page, "/courses");
   await page.getByRole("link", { name: /اولین خرید هوشمند/ }).click();
   await link(page, "دیدن نمونه رایگان").click();
-  await button(page, "پخش آزمایشی").click();
-  await button(page, "توقف").waitFor();
-  await link(page, "مشاهده دوره کامل").click();
+  // Videos live in Spotplayer, so the page hands over the license instead of a player.
+  await see(page, "تماشا در اسپات‌پلیر");
+  assert.equal(await page.locator("video").count(), 0);
+  assert.match(await page.getByTestId("spot-license").innerText(), /^SPDEMO-/);
+  assert.equal(await link(page, "باز کردن اسپات‌پلیر").getAttribute("href"), "https://app.spotplayer.ir/");
+  await button(page, "کپی کلید").click();
+  await see(page, "کلید کپی شد");
+  await link(page, "خرید دوره برای دیدن همهٔ درس‌ها").click();
   await button(page, "خرید دوره").click();
   await button(page, "پرداخت آزمایشی").click();
   await see(page, "پرداخت آزمایشی موفق بود");
   await link(page, "رفتن به دوره‌های من").click();
   await page.getByRole("link", { name: /اولین خرید هوشمند/ }).click();
   await see(page, "این دوره را داری");
+  // A paid lesson opens too, with the same license.
+  await page.getByRole("link", { name: /محاسبهٔ توان خرید/ }).click();
+  await see(page, "تماشا در اسپات‌پلیر");
   await go(page, "/orders");
   await see(page, "پرداخت‌شده");
 });

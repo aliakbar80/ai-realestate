@@ -12,6 +12,7 @@ export const COURSES: Course[] = [
       { title: "محاسبهٔ توان خرید", description: "نقدشوندگی، هزینه‌های جانبی و ذخیره", minutes: 18, free: false },
       { title: "معیارهای ارزیابی محله", description: "بودجه، دسترسی، سن بنا و محدودیت‌ها", minutes: 22, free: false },
     ],
+    spotLicense: "SPDEMO-4F2A-9C1D-7B3E-FIRSTBUY",
   },
   {
     slug: "visit-before-buy",
@@ -23,6 +24,7 @@ export const COURSES: Course[] = [
       { title: "سقف واقعی خرید", description: "ارزش دارایی، بودجه خرید نیست.", minutes: 8, free: true },
       { title: "چک‌لیست بازدید", description: "سند، سن بنا و هزینه‌های پنهان", minutes: 12, free: false },
     ],
+    spotLicense: "SPDEMO-8E61-2A9F-5D40-VISIT",
   },
 ];
 
