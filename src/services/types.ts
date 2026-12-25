@@ -42,7 +42,9 @@ export type VoiceEvent =
   | { type: "thinking" }
   | { type: "assistant-speech"; text: string; final: boolean }
   | { type: "speech-ended" }
-  | { type: "disconnected" };
+  | { type: "disconnected" }
+  /** The browser can't listen here, so the scripted sample is answering. */
+  | { type: "demo" };
 
 export interface VoiceSession {
   setMuted(muted: boolean): void;
@@ -54,8 +56,13 @@ export interface VoiceSession {
   close(): void;
 }
 
+export interface VoiceConnectOptions {
+  /** Skip the microphone and play the scripted sample, e.g. for the design demo. */
+  demo?: boolean;
+}
+
 export interface VoiceService {
-  connect(profile: FinancialProfile | null, onEvent: (event: VoiceEvent) => void): VoiceSession;
+  connect(profile: FinancialProfile | null, onEvent: (event: VoiceEvent) => void, options?: VoiceConnectOptions): VoiceSession;
 }
 
 export interface UserProfileService {

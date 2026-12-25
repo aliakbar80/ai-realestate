@@ -47,6 +47,8 @@ export function voiceReducer(model: VoiceModel, action: VoiceAction): VoiceModel
       return { ...model, phase: "listening", userText: "" };
     case "stop-response":
       return model.phase === "speaking" || model.phase === "thinking" ? { ...model, paused: false } : model;
+    case "demo":
+      return model;
   }
 }
 

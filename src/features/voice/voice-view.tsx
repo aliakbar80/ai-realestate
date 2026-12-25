@@ -48,9 +48,12 @@ function Control({ label, onClick, disabled, variant = "plain", children }: { la
 
 export function VoiceView() {
   const router = useRouter();
-  const autoStart = useSearchParams().get("start") === "1";
+  const params = useSearchParams();
+  const autoStart = params.get("start") === "1";
+  // `?demo=1` plays the scripted sample: no microphone, same design as Figma.
+  const wantsDemo = params.get("demo") === "1";
   const hydrated = useHydrated();
-  const { model, status, lines, conversationId, start, end, toggleMute, togglePause, stopResponse, finishTurn } = useVoiceSession();
+  const { model, status, lines, conversationId, demo, start, end, toggleMute, togglePause, stopResponse, finishTurn } = useVoiceSession();
   const mic = useMicrophone();
   const [showTranscript, setShowTranscript] = useState(false);
   const transcriptEnd = useRef<HTMLLIElement>(null);
@@ -59,11 +62,13 @@ export function VoiceView() {
   const quota = useChatQuota();
   const blocked = hydrated && quota.exhausted;
 
+  const begin = () => start({ demo: wantsDemo });
+
   useEffect(() => {
     if (!hydrated || !autoStart || blocked) return;
-    start();
+    start({ demo: wantsDemo });
     return end;
-  }, [hydrated, autoStart, blocked, start, end]);
+  }, [hydrated, autoStart, blocked, wantsDemo, start, end]);
 
   const stopMic = mic.stop;
   useEffect(() => {
@@ -99,7 +104,7 @@ export function VoiceView() {
                 <Control label="متنی" onClick={toText}>
                   <MessageCircle size={20} aria-hidden />
                 </Control>
-                <Control label={status === "disconnected" ? "اتصال دوباره" : "شروع"} variant="primary" onClick={start} disabled={!hydrated || blocked}>
+                <Control label={status === "disconnected" ? "اتصال دوباره" : "شروع"} variant="primary" onClick={begin} disabled={!hydrated || blocked}>
                   {status === "disconnected" ? <RotateCcw size={24} aria-hidden /> : <Phone size={24} aria-hidden />}
                 </Control>
               </>
@@ -160,7 +165,7 @@ export function VoiceView() {
         )}
         {(mic.status === "denied" || mic.status === "unavailable") && (
           <Notice>
-            {mic.status === "denied" ? "اجازه میکروفون داده نشد." : "میکروفون در دسترس نیست."} گفتگوی آزمایشی بدون آن ادامه دارد و می‌توانی متنی هم بپرسی.
+            {mic.status === "denied" ? "اجازه میکروفون داده نشد." : "میکروفون در دسترس نیست."} برای گفتگوی صوتی لازم است؛ از دکمهٔ «شروع» دوباره اجازه بده یا متنی بپرس.
           </Notice>
         )}
 
@@ -187,7 +192,11 @@ export function VoiceView() {
             <Button variant="secondary" onClick={showPlans}>مشاهده و خرید اشتراک</Button>
           </div>
         )}
-        <Notice secure>نسخه نمایشی: گفتگو شبیه‌سازی می‌شود و صدایی ضبط یا ارسال نمی‌شود.</Notice>
+        {demo ? (
+          <Notice secure>این مرورگر نمی‌تواند صدا را بشنود. گفتگوی واقعی در کروم و اج رایگان است؛ برای بقیهٔ مرورگرها کلید سرور لازم است. الان پاسخ نمونه پخش می‌شود و صدایی ضبط یا ارسال نمی‌شود.</Notice>
+        ) : (
+          <Notice secure>صدا فقط برای تبدیل به متن به سرویس تشخیص گفتار می‌رود (در کروم و اج رایگان) و جایی ذخیره نمی‌شود.</Notice>
+        )}
       </Page>
     </div>
   );

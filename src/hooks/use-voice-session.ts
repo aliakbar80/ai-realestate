@@ -19,6 +19,8 @@ export interface TranscriptLine {
 export function useVoiceSession() {
   const [model, dispatch] = useReducer(voiceReducer, initialVoice);
   const [lines, setLines] = useState<TranscriptLine[]>([]);
+  /** True when the scripted sample is answering instead of the browser's own speech. */
+  const [demo, setDemo] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const session = useRef<VoiceSession | null>(null);
   const conversation = useRef<string | null>(null);
@@ -50,6 +52,7 @@ export function useVoiceSession() {
 
   const onEvent = useCallback(
     (event: VoiceEvent) => {
+      if (event.type === "demo") setDemo(true);
       if (event.type === "user-transcript" && event.final) record("user", event.text);
       if (event.type === "assistant-speech") pendingReply.current = event.text;
       if (event.type === "speech-ended") flushReply();
@@ -64,11 +67,15 @@ export function useVoiceSession() {
     flushReply();
   }, [flushReply]);
 
-  const start = useCallback(() => {
-    close();
-    dispatch({ type: "start" });
-    session.current = voiceService.connect(useUserStore.getState().profile, onEvent);
-  }, [close, onEvent]);
+  const start = useCallback(
+    (options?: { demo?: boolean }) => {
+      close();
+      setDemo(false);
+      dispatch({ type: "start" });
+      session.current = voiceService.connect(useUserStore.getState().profile, onEvent, options);
+    },
+    [close, onEvent],
+  );
 
   const end = useCallback(() => {
     close();
@@ -103,5 +110,5 @@ export function useVoiceSession() {
     };
   }, [close]);
 
-  return { model, status: voiceStatus(model), lines, conversationId, start, end, toggleMute, togglePause, stopResponse, finishTurn };
+  return { model, status: voiceStatus(model), lines, conversationId, demo, start, end, toggleMute, togglePause, stopResponse, finishTurn };
 }
