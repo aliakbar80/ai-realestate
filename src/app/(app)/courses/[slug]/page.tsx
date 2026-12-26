@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CourseView } from "@/features/courses/course-views";
-import { COURSES, findCourse } from "@/mocks/courses";
+import { findCourse, listCourses } from "@/server/repos/catalog";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const generateStaticParams = () => COURSES.map(({ slug }) => ({ slug }));
+// The catalog is read from the database when the site is built; a slug that is
+// not in it stays a real 404 instead of a blank page.
+export const dynamicParams = false;
+
+export const generateStaticParams = () => listCourses().map(({ slug }) => ({ slug }));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const item = findCourse((await params).slug);

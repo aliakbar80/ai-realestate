@@ -15,8 +15,7 @@ import { calculateBuyingPower } from "@/features/finance/buying-power";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { createId } from "@/lib/id";
 import { faNumber, money, relativeDay, toman } from "@/lib/format";
-import { AREAS, findArea } from "@/mocks/areas";
-import { PLANS } from "@/mocks/plans";
+import { catalogArea, useAreas, usePlans } from "@/stores/catalog-store";
 import { DEMO_PROFILE } from "@/mocks/seed";
 import { useAdminStore } from "@/stores/admin-store";
 import { REPORT_COST, useLibraryStore } from "@/stores/library-store";
@@ -27,9 +26,10 @@ export function ReportsView() {
   const hydrated = useHydrated();
   const reports = useLibraryStore((s) => s.reports);
   const credits = useLibraryStore((s) => s.credits);
-  const [a, setA] = useState(AREAS[0]!.slug);
-  const [b, setB] = useState(AREAS[1]!.slug);
-  const names = (pair: [string, string]) => pair.map((s) => findArea(s)?.name).join(" و ");
+  const areas = useAreas();
+  const [a, setA] = useState(areas[0]!.slug);
+  const [b, setB] = useState(areas[1]!.slug);
+  const names = (pair: [string, string]) => pair.map((s) => catalogArea(s)?.name).join(" و ");
 
   const create = () => {
     const budget = calculateBuyingPower(useUserStore.getState().profile ?? DEMO_PROFILE).power;
@@ -55,7 +55,7 @@ export function ReportsView() {
                 <Field key={label} label={label}>
                   {(a11y) => (
                     <Select {...a11y} value={value} onChange={(e) => set(e.target.value)}>
-                      {AREAS.map((x) => (
+                      {areas.map((x) => (
                         <option key={x.slug} value={x.slug}>
                           {x.name}
                         </option>
@@ -102,6 +102,7 @@ export function PlansView() {
   const current = useLibraryStore((s) => s.plan);
   const credits = useLibraryStore((s) => s.credits);
   const freeMessages = useAdminStore((s) => s.limit.freeMessages);
+  const plans = usePlans();
   return (
     <Page title="اشتراک و اعتبار" back={routes.profile}>
       <Intro
@@ -109,7 +110,7 @@ export function PlansView() {
         description={`${faNumber(freeMessages)} پیام اول رایگان است؛ بعد از آن برای ارسال پیام تازه اشتراک لازم است.`}
       />
       {hydrated && <p className="text-[13px] font-bold">موجودی: {faNumber(credits)} اعتبار</p>}
-      {PLANS.map((plan) => {
+      {plans.map((plan) => {
         const active = hydrated && current === plan.id;
         return (
           <Card key={plan.id} className={active ? "space-y-2 border-primary" : "space-y-2"}>

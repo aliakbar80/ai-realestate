@@ -25,12 +25,20 @@ export const mockUserProfileService: UserProfileService = {
 export const mockAuthService: AuthService = {
   async requestCode() {
     await delay(LATENCY);
+    return { demoCode: "12345" };
   },
   async verifyCode(phone, code) {
     await delay(LATENCY);
     const normalized = toEnglishDigits(code);
     if (!/^\d{5}$/.test(normalized) || normalized === "00000") throw new Error("کد واردشده درست نیست.");
     return { name: "نازنین", phone };
+  },
+  async telegram() {
+    await delay(LATENCY);
+    return { name: "نازنین", phone: "@demo_user" };
+  },
+  async signOut() {
+    await delay(LATENCY);
   },
 };
 

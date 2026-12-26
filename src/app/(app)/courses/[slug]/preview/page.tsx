@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PreviewView } from "@/features/courses/course-views";
-import { findCourse } from "@/mocks/courses";
+import { findCourse, listCourses } from "@/server/repos/catalog";
+
+export const dynamicParams = false;
+
+export const generateStaticParams = () => listCourses().map(({ slug }) => ({ slug }));
 
 export const metadata: Metadata = { title: "پیش‌نمایش درس", robots: { index: false } };
 

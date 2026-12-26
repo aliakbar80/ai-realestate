@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
+import { refreshFromServer } from "@/stores/bootstrap";
+import { flushPendingSaves } from "@/stores/sync";
 import { useAdminStore } from "@/stores/admin-store";
 import { useChatStore } from "@/stores/chat-store";
 import { useLibraryStore } from "@/stores/library-store";
@@ -14,8 +16,14 @@ async function hydrate() {
   await useChatStore.persist.rehydrate();
   await useLibraryStore.persist.rehydrate();
   await useAdminStore.persist.rehydrate();
-  useChatStore.getState().seed();
-  useLibraryStore.getState().seed();
+  try {
+    // The account, the library, the history and the content live on the server.
+    await refreshFromServer();
+  } catch {
+    // Server unreachable: keep whatever this browser already had.
+    useChatStore.getState().seed();
+    useLibraryStore.getState().seed();
+  }
   // No stream survives a page load, so anything still "streaming" was interrupted.
   const chat = useChatStore.getState();
   for (const c of chat.conversations) {
@@ -31,6 +39,18 @@ export function AppProviders() {
 
   useEffect(() => {
     void hydrate();
+  }, []);
+
+  useEffect(() => {
+    // Leaving or hiding the page: send whatever the last moment changed.
+    const flush = () => flushPendingSaves();
+    const onHidden = () => document.visibilityState === "hidden" && flush();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHidden);
+    };
   }, []);
 
   useEffect(() => {

@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AreaDetailView } from "@/features/areas/area-views";
-import { AREAS, findArea } from "@/mocks/areas";
+import { findArea, listAreas } from "@/server/repos/catalog";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const generateStaticParams = () => AREAS.map(({ slug }) => ({ slug }));
+// The catalog is read from the database when the site is built; a slug that is
+// not in it stays a real 404 instead of a blank page.
+export const dynamicParams = false;
+
+export const generateStaticParams = () => listAreas().map(({ slug }) => ({ slug }));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const item = findArea((await params).slug);

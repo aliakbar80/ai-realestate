@@ -28,11 +28,18 @@ export function LoginView() {
     formState: { errors, isSubmitting },
   } = useForm<{ phone: string }>({ resolver: zodResolver(z.object({ phone: phoneSchema })), defaultValues: { phone: "" } });
 
+  const [error, setError] = useState("");
   const submit = handleSubmit(async ({ phone }) => {
     const normalized = toEnglishDigits(phone.trim());
-    await authService.requestCode(normalized);
-    useUserStore.getState().setPendingPhone(normalized);
-    router.push(routes.otp);
+    setError("");
+    try {
+      const { demoCode } = await authService.requestCode(normalized);
+      useUserStore.getState().setPendingPhone(normalized);
+      useUserStore.getState().setDemoCode(demoCode ?? "");
+      router.push(routes.otp);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "ارسال کد ناموفق بود.");
+    }
   });
 
   return (
@@ -45,6 +52,7 @@ export function LoginView() {
         <Button type="submit" full loading={isSubmitting} disabled={!hydrated}>
           دریافت کد
         </Button>
+        {error && <Notice>{error}</Notice>}
       </form>
       <ButtonLink href={routes.telegram} variant="outline" full>
         <Send size={17} aria-hidden /> ورود با تلگرام
@@ -52,7 +60,7 @@ export function LoginView() {
       <ButtonLink href={routes.home} variant="ghost" full>
         ادامه بدون ورود
       </ButtonLink>
-      <Notice>ورود آزمایشی است و پیامکی ارسال نمی‌شود.</Notice>
+      <Notice>درگاهی برای پیامک وصل نیست؛ کد روی صفحهٔ بعد نشان داده می‌شود.</Notice>
     </Page>
   );
 }
@@ -61,6 +69,7 @@ export function OtpView() {
   const router = useRouter();
   const hydrated = useHydrated();
   const phone = useUserStore((s) => s.pendingPhone);
+  const demoCode = useUserStore((s) => s.demoCode);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,6 +83,7 @@ export function OtpView() {
       const session = await authService.verifyCode(phone, code);
       useUserStore.getState().setSession(session);
       useUserStore.getState().setPendingPhone("");
+      useUserStore.getState().setDemoCode("");
       useUiStore.getState().showToast("وارد شدی");
       router.replace(routes.home);
     } catch (e) {
@@ -90,7 +100,16 @@ export function OtpView() {
         <ButtonLink href={routes.login}>اول شماره موبایل را وارد کن</ButtonLink>
       ) : (
         <form noValidate onSubmit={verify} className="space-y-3">
-          <Intro title="کد را وارد کن" description={`برای ${faDigits(phone)} · در نسخه آزمایشی هر کد ۵ رقمی (جز ۰۰۰۰۰) پذیرفته می‌شود.`} />
+          <Intro title="کد را وارد کن" description={`کد ۵ رقمی برای ${faDigits(phone)} ساخته شد و تا ۵ دقیقه معتبر است.`} />
+          {demoCode && (
+            <Notice>
+              کد آزمایشی:{" "}
+              <b data-testid="otp-demo-code" data-code={demoCode} dir="ltr">
+                {faDigits(demoCode)}
+              </b>{" "}
+              — پیامکی ارسال نمی‌شود.
+            </Notice>
+          )}
           <Field label="کد ۵ رقمی" error={error}>
             {(a11y) => (
               <Input {...a11y} value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={5} dir="ltr" className="text-center text-xl tracking-[0.6em]" />
@@ -114,10 +133,15 @@ export function TelegramView() {
   const [busy, setBusy] = useState(false);
   const confirm = async () => {
     setBusy(true);
-    await authService.requestCode("telegram");
-    useUserStore.getState().setSession({ name: "نازنین", phone: "@demo_user" });
-    useUiStore.getState().showToast("وارد شدی");
-    router.replace(routes.home);
+    try {
+      const user = await authService.telegram();
+      useUserStore.getState().setSession(user);
+      useUiStore.getState().showToast("وارد شدی");
+      router.replace(routes.home);
+    } catch (e) {
+      useUiStore.getState().showToast(e instanceof Error ? e.message : "ورود ناموفق بود.");
+      setBusy(false);
+    }
   };
   return (
     <Page title="ورود با تلگرام" back={routes.login}>

@@ -22,10 +22,36 @@ const ROUTES = [
 ];
 const VIEWPORTS = { mobile: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
 
+// Admin settings are product-wide and live on the server, so a test that changes
+// them would leak into the next one. Every run starts from the shipped defaults.
+const DEFAULT_ADMIN = {
+  chatbot: {
+    active: true,
+    welcome: "سلام! برای خرید یا سرمایه‌گذاری در ملک دنبال چه کمکی هستی؟",
+    instruction: "هدف و بودجه را بپرس؛ تاریخ و منبع قیمت را نشان بده و برآورد را از قیمت قطعی متمایز کن.",
+  },
+  limit: { freeMessages: 5, warnAt: 1 },
+  promo: { enabled: true, title: "اولین خرید هوشمند", text: "پیش از بازدید، بودجه و معیارهای انتخاب محله را یاد بگیر.", url: "https://example.com/course", button: "خرید در سایت دوره" },
+};
+{
+  const response = await fetch(`${BASE}/api/admin/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(DEFAULT_ADMIN),
+  });
+  if (!response.ok) throw new Error(`cannot reset admin settings: ${response.status}`);
+}
+
 const problems = [];
 function watch(page, label) {
   page.on("pageerror", (e) => problems.push(`${label} ${page.url()} pageerror: ${e.message}`));
-  page.on("console", (m) => m.type() === "error" && problems.push(`${label} ${page.url()} console: ${m.text()}`));
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    // Negative tests deliberately cause 4xx answers (a wrong code, a missing record);
+    // the browser logs those as failed requests and they are not bugs.
+    if (/Failed to load resource.*\b(400|401|404|409|429)\b/.test(m.text())) return;
+    problems.push(`${label} ${page.url()} console: ${m.text()}`);
+  });
 }
 
 async function open(viewport = "mobile", options = {}) {
@@ -44,7 +70,8 @@ const go = async (page, path) => {
 let passed = 0;
 let failed = 0;
 async function test(name, fn, viewport, options) {
-  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  const only = process.env.ONLY?.split(",").map((part) => part.trim()).filter(Boolean);
+  if (only?.length && !only.some((part) => name.includes(part))) return;
   const { context, page } = await open(viewport, options);
   try {
     await fn(page, context);
@@ -270,11 +297,26 @@ await test("voice (live): the microphone is written down, the answer is spoken a
       }
     }
     window.SpeechRecognition = Recogniser;
+    window.__voice = [];
+    setInterval(() => {
+      const status = document.querySelector('[data-testid="voice-status"]')?.getAttribute("data-status") ?? null;
+      const preparing = Boolean(document.querySelector('[data-testid="voice-preparing"]'));
+      const last = window.__voice.at(-1);
+      if (!last || last.status !== status || last.preparing !== preparing) window.__voice.push({ status, preparing, t: Math.round(performance.now()) });
+    }, 16);
   });
   // No spoken audio is needed here; the free Edge voice is a network call we don't want to wait for.
   await page.route("**/api/speech", (route) => route.fulfill({ status: 204 }));
-  await go(page, "/voice?start=1");
-  await status(page, "speaking");
+  // `networkidle` would wait past the short answer; watch it happen instead.
+  await page.goto(BASE + "/voice?start=1", { waitUntil: "domcontentloaded" });
+  // `networkidle` would wait past the short answer, so watch the screen change instead.
+  await page.waitForFunction(() => window.__voice?.some((step) => step.status === "speaking"), null, { timeout: 15_000 });
+  const states = await page.evaluate(() => window.__voice);
+  const waitedAt = states.findIndex((step) => step.preparing);
+  const spokeAt = states.findIndex((step) => step.status === "speaking");
+  // The words wait for the sound: first the screen says the answer is being prepared.
+  assert.ok(waitedAt >= 0, "the preparing state is shown");
+  assert.ok(waitedAt < spokeAt, "the preparing state comes before the answer is spoken");
   await see(page, "قدرت خرید");
   // After a silent pause the same conversation listens again instead of hanging up.
   await status(page, "listening");
@@ -363,13 +405,20 @@ await test("auth: phone validation, wrong code, sign in, sign out, telegram", as
   await see(page, "شماره موبایل معتبر وارد کن");
   await page.getByLabel("شماره موبایل").fill("09120000000");
   await button(page, "دریافت کد").click();
+  // The server issued the code; with no SMS gateway it is shown on the page.
+  const issued = await page.getByTestId("otp-demo-code").getAttribute("data-code");
+  assert.match(issued ?? "", /^\d{5}$/);
   await page.getByLabel("کد ۵ رقمی").fill("00000");
   await button(page, "تأیید و ورود").click();
   await see(page, "کد واردشده درست نیست.");
-  await page.getByLabel("کد ۵ رقمی").fill("12345");
+  await page.getByLabel("کد ۵ رقمی").fill(issued);
   await button(page, "تأیید و ورود").click();
   await page.waitForURL(BASE + "/");
   await link(page, "حساب من").click();
+  await page.waitForURL(/\/profile$/);
+  // The session is a real cookie, so it survives a reload.
+  await page.reload({ waitUntil: "networkidle" });
+  await button(page, "خروج از حساب").waitFor();
   await button(page, "خروج از حساب").click();
   await go(page, "/login/telegram");
   await button(page, "شبیه‌سازی تأیید").click();
@@ -631,6 +680,9 @@ await test("admin: separate shell; settings change the chat", async (page) => {
   await see(page, "دورهٔ آزمایشی ادمین");
   assert.equal(await page.getByRole("link", { name: "خرید در سایت دوره" }).getAttribute("href"), "https://example.com/x");
   await see(page, "سهمیه رایگان تمام شد");
+  // Put the product back the way it was, so the next run starts clean.
+  const reset = await page.request.put(`${BASE}/api/admin/settings`, { data: DEFAULT_ADMIN });
+  assert.equal(reset.ok(), true);
 }, "desktop");
 
 await browser.close();
