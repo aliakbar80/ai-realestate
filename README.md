@@ -31,6 +31,18 @@ npm run build && npm start       # نسخه تولیدی
 `test:e2e` از Chrome نصب‌شده استفاده می‌کند. برای مرورگر دیگر `CHROMIUM_PATH` و برای نشانی دیگر `BASE_URL` را تنظیم کنید.
 برای SEO در محیط واقعی `NEXT_PUBLIC_SITE_URL` را تنظیم کنید.
 
+## اپ اندروید (APK)
+
+همان سایت، به‌صورت اپ نصب‌شدنی: `mobile/` یک پوستهٔ Capacitor است که نشانی سایت را تمام‌صفحه باز می‌کند
+(میکروفون، پخش خودکار صدا و دکمهٔ برگشت داخل اپ تنظیم شده‌اند). ساخت APK با GitHub Actions انجام می‌شود
+(`.github/workflows/android.yml`) و خروجی روی صفحهٔ Releases با یک لینک ثابت است:
+
+```
+https://github.com/aliakbar80/ai-realestate/releases/download/apk-latest/app-debug.apk
+```
+
+جزئیات، دلیل انتخاب WebView به‌جای نسخهٔ نیتیو و راهنمای نصب: `mobile/README.md`.
+
 ## ساختار
 
 ```
