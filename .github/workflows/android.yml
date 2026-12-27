@@ -9,6 +9,10 @@ on:
       - "mobile/**"
       - ".github/workflows/android.yml"
 
+# Creating the release asset needs more than the default read-only token.
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
