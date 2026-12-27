@@ -37,7 +37,7 @@ cd android && ./gradlew assembleDebug
 
 | مورد | جای آن | چرا |
 | --- | --- | --- |
-| نشانی سایت | `capacitor.config.ts` → `server.url` | اپ همان سایت را باز می‌کند؛ برای دامنهٔ دیگر همین یک خط عوض می‌شود |
+| نشانی سایت | `capacitor.config.json` → `server.url` | اپ همان سایت را باز می‌کند؛ برای دامنهٔ دیگر همین یک خط عوض می‌شود (JSON است تا ساخت روی CI به TypeScript نیاز نداشته باشد) |
 | میکروفون | `AndroidManifest.xml` (`RECORD_AUDIO`) + `BridgeWebChromeClient` کپاسیتور | صفحهٔ گفتگوی صوتی با `getUserMedia` ضبط می‌کند و اجازهٔ اندروید را می‌گیرد |
 | پخش خودکار پاسخ | `MainActivity` → `setMediaPlaybackRequiresUserGesture(false)` | پاسخ صوتی باید بدون یک لمس دیگر پخش شود |
 | دکمهٔ برگشت | `MainActivity` → `onBackPressed` | اول در تاریخچهٔ سایت برمی‌گردد، بعد اپ را می‌بندد |
