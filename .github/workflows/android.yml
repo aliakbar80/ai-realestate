@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v4
         with:
@@ -23,7 +23,7 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -45,6 +45,12 @@ jobs:
         working-directory: mobile/android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
+      - name: Show what was built
+        working-directory: mobile/android
+        run: |
+          ls -lh app/build/outputs/apk/debug/
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+
       - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
@@ -52,3 +58,16 @@ jobs:
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      # A release asset has a plain download link that works without signing in to
+      # Actions; the tag is moved on every manual build.
+      - name: Publish a download link
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest mobile/android/app/build/outputs/apk/debug/app-debug.apk \
+            --title "ملک‌آرا — نسخهٔ اندروید" \
+            --notes "ساخته‌شده از کامیت ${GITHUB_SHA}. با کلید debug امضا شده و برای نصب دستی است: دانلود، باز کردن فایل، اجازهٔ نصب از منبع ناشناس." \
+            --prerelease
