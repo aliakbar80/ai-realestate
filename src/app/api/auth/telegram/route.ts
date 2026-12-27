@@ -1,5 +1,5 @@
 import { HttpError, endpoint, json } from "@/server/http";
-import { getDb } from "@/server/db";
+import { run } from "@/server/db";
 import { currentUser } from "@/server/session";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +8,6 @@ export const dynamic = "force-dynamic";
 export const POST = endpoint(async () => {
   if (process.env.TELEGRAM_DEMO === "off") throw new HttpError(501, "اتصال تلگرام پیکربندی نشده است.");
   const user = await currentUser();
-  getDb().prepare("UPDATE users SET kind = 'phone', name = ? WHERE id = ? AND phone IS NULL").run("نازنین", user.id);
+  await run("UPDATE users SET kind = 'phone', name = ? WHERE id = ? AND phone IS NULL", ["نازنین", user.id]);
   return json({ user: { name: "نازنین", phone: null, signedIn: true } });
 });

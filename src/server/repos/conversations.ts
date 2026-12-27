@@ -1,7 +1,5 @@
 import type { ChatMessage, Conversation } from "@/types";
-import { getDb, transaction } from "../db";
-
-type Row = Record<string, unknown>;
+import { all, run, transaction, type Row } from "../db";
 
 const parse = <T>(value: unknown, fallback: T): T => {
   if (typeof value !== "string" || !value) return fallback;
@@ -38,73 +36,70 @@ function toMessage(row: Row): ChatMessage {
   return message;
 }
 
-export function listConversations(userId: string): Conversation[] {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT id, title, topic, created_at, updated_at FROM conversations WHERE user_id = ? ORDER BY updated_at DESC")
-    .all(userId) as Row[];
-  const statement = db.prepare(
-    "SELECT * FROM messages WHERE user_id = ? AND conversation_id = ? ORDER BY position",
+export async function listConversations(userId: string): Promise<Conversation[]> {
+  const rows = await all<Row>(
+    "SELECT id, title, topic, created_at, updated_at FROM conversations WHERE user_id = ? ORDER BY updated_at DESC",
+    [userId],
   );
-  return rows.map((row) => ({
-    id: String(row.id),
-    title: String(row.title),
-    topic: String(row.topic),
-    createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
-    messages: (statement.all(userId, String(row.id)) as Row[]).map(toMessage),
-  }));
+  const conversations: Conversation[] = [];
+  for (const row of rows) {
+    const messages = await all<Row>("SELECT * FROM messages WHERE user_id = ? AND conversation_id = ? ORDER BY ord", [userId, String(row.id)]);
+    conversations.push({
+      id: String(row.id),
+      title: String(row.title),
+      topic: String(row.topic),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      messages: messages.map(toMessage),
+    });
+  }
+  return conversations;
 }
 
 /** Whole-conversation upsert: the client sends the document, the server keeps the last copy. */
-export function saveConversation(userId: string, conversation: Conversation) {
-  const db = getDb();
-  transaction(db, () => {
-    db.prepare(
+export async function saveConversation(userId: string, conversation: Conversation) {
+  await transaction(async () => {
+    await run(
       `INSERT INTO conversations (user_id, id, title, topic, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, id) DO UPDATE SET title = excluded.title, topic = excluded.topic, updated_at = excluded.updated_at`,
-    ).run(userId, conversation.id, conversation.title, conversation.topic, conversation.createdAt, conversation.updatedAt);
-    db.prepare("DELETE FROM messages WHERE user_id = ? AND conversation_id = ?").run(userId, conversation.id);
-    const insert = db.prepare(
-      `INSERT INTO messages (id, user_id, conversation_id, position, role, text, parts, activity, offline, created_at, source, actions, suggestions, promo, panel, panel_trail, panel_closed, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, conversation.id, conversation.title, conversation.topic, conversation.createdAt, conversation.updatedAt],
     );
-    conversation.messages.forEach((message, index) => {
-      insert.run(
-        message.id,
-        userId,
-        conversation.id,
-        index,
-        message.role,
-        message.text ?? "",
-        message.parts?.length ? JSON.stringify(message.parts) : null,
-        message.activity ?? null,
-        message.offline ? 1 : 0,
-        message.createdAt,
-        message.source,
-        message.actions?.length ? JSON.stringify(message.actions) : null,
-        message.suggestions?.length ? JSON.stringify(message.suggestions) : null,
-        message.promo ? JSON.stringify(message.promo) : null,
-        message.panel ?? null,
-        message.panelTrail?.length ? JSON.stringify(message.panelTrail) : null,
-        message.panelClosed ? 1 : 0,
-        message.status ?? null,
+    await run("DELETE FROM messages WHERE user_id = ? AND conversation_id = ?", [userId, conversation.id]);
+    for (const [index, message] of conversation.messages.entries()) {
+      await run(
+        `INSERT INTO messages (id, user_id, conversation_id, ord, role, text, parts, activity, offline, created_at, source, actions, suggestions, promo, panel, panel_trail, panel_closed, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          message.id,
+          userId,
+          conversation.id,
+          index,
+          message.role,
+          message.text ?? "",
+          message.parts?.length ? JSON.stringify(message.parts) : null,
+          message.activity ?? null,
+          message.offline ? 1 : 0,
+          message.createdAt,
+          message.source,
+          message.actions?.length ? JSON.stringify(message.actions) : null,
+          message.suggestions?.length ? JSON.stringify(message.suggestions) : null,
+          message.promo ? JSON.stringify(message.promo) : null,
+          message.panel ?? null,
+          message.panelTrail?.length ? JSON.stringify(message.panelTrail) : null,
+          message.panelClosed ? 1 : 0,
+          message.status ?? null,
+        ],
       );
-    });
+    }
   });
   return conversation;
 }
 
-export function deleteConversation(userId: string, id: string) {
-  getDb().prepare("DELETE FROM conversations WHERE user_id = ? AND id = ?").run(userId, id);
+export async function deleteConversation(userId: string, id: string) {
+  await run("DELETE FROM conversations WHERE user_id = ? AND id = ?", [userId, id]);
 }
 
-export function clearConversations(userId: string) {
-  getDb().prepare("DELETE FROM conversations WHERE user_id = ?").run(userId);
-}
-
-/** The history is only kept while the person allows it. */
-export function historyAllowed(saveHistory: boolean) {
-  return saveHistory;
+export async function clearConversations(userId: string) {
+  await run("DELETE FROM conversations WHERE user_id = ?", [userId]);
 }

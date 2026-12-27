@@ -1,9 +1,34 @@
-/** Bump it whenever a table changes; an old file refuses to open instead of half-working. */
-export const SCHEMA_VERSION = "1";
+/**
+ * The same tables work on SQLite (local) and PostgreSQL (deployed). Bump the
+ * version whenever a column changes: an old database refuses to open instead of
+ * half-working.
+ */
+export const SCHEMA_VERSION = "2";
+
+export const TABLES = [
+  "users",
+  "sessions",
+  "otp_codes",
+  "profiles",
+  "preferences",
+  "usage",
+  "conversations",
+  "messages",
+  "saved_areas",
+  "carts",
+  "orders",
+  "consults",
+  "tickets",
+  "notifications",
+  "reports",
+  "admin_settings",
+  "catalog",
+  "meta",
+] as const;
 
 /**
- * The database lives inside the Next.js process (SQLite through `node:sqlite`),
- * so the app is its own backend. One schema, no external service to run.
+ * Portable SQL: every statement below runs on both engines. Money is BIGINT
+ * because a single apartment can be worth more than a 32-bit integer can hold.
  */
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -24,7 +49,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS otp_codes (
   phone      TEXT PRIMARY KEY,
   code       TEXT NOT NULL,
-  expires_at INTEGER NOT NULL,
+  expires_at BIGINT NOT NULL,
   tries      INTEGER NOT NULL DEFAULT 0
 );
 
@@ -54,13 +79,13 @@ CREATE TABLE IF NOT EXISTS conversations (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, id)
 );
-CREATE INDEX IF NOT EXISTS conversations_by_user ON conversations(user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS conversations_by_user ON conversations(user_id, updated_at);
 
 CREATE TABLE IF NOT EXISTS messages (
   id              TEXT NOT NULL,
   user_id         TEXT NOT NULL,
   conversation_id TEXT NOT NULL,
-  position        INTEGER NOT NULL,
+  ord             INTEGER NOT NULL,
   role            TEXT NOT NULL,
   text            TEXT NOT NULL DEFAULT '',
   parts           TEXT,
@@ -78,7 +103,7 @@ CREATE TABLE IF NOT EXISTS messages (
   PRIMARY KEY (user_id, id),
   FOREIGN KEY (user_id, conversation_id) REFERENCES conversations(user_id, id) ON DELETE CASCADE
 );
-CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(user_id, conversation_id, position);
+CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(user_id, conversation_id, ord);
 
 CREATE TABLE IF NOT EXISTS saved_areas (
   user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -96,13 +121,13 @@ CREATE TABLE IF NOT EXISTS orders (
   user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   id          TEXT NOT NULL,
   title       TEXT NOT NULL,
-  amount      INTEGER NOT NULL,
+  amount      BIGINT NOT NULL,
   status      TEXT NOT NULL,
   created_at  TEXT NOT NULL,
   course_slug TEXT,
   PRIMARY KEY (user_id, id)
 );
-CREATE INDEX IF NOT EXISTS orders_by_user ON orders(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS orders_by_user ON orders(user_id, created_at);
 
 CREATE TABLE IF NOT EXISTS consults (
   user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -133,7 +158,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   body       TEXT NOT NULL,
   href       TEXT NOT NULL DEFAULT '/',
   created_at TEXT NOT NULL,
-  read       INTEGER NOT NULL DEFAULT 0,
+  is_read    INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, id)
 );
 
@@ -142,7 +167,7 @@ CREATE TABLE IF NOT EXISTS reports (
   id         TEXT NOT NULL,
   title      TEXT NOT NULL,
   areas      TEXT NOT NULL,
-  budget     INTEGER NOT NULL,
+  budget     BIGINT NOT NULL,
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, id)
 );

@@ -10,5 +10,5 @@ const body = z.object({ slug: z.string().min(1).max(100), saved: z.boolean() });
 export const PUT = endpoint(async (request: Request) => {
   const user = await currentUser();
   const { slug, saved } = await readBody(request, body);
-  return json({ savedAreas: setSavedArea(user.id, slug, saved) });
+  return json({ savedAreas: await setSavedArea(user.id, slug, saved) });
 });

@@ -10,5 +10,5 @@ const body = z.object({ slug: z.string().min(1).max(100).nullable() });
 export const PUT = endpoint(async (request: Request) => {
   const user = await currentUser();
   const { slug } = await readBody(request, body);
-  return json(setCart(user.id, slug));
+  return json(await setCart(user.id, slug));
 });

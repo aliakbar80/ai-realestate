@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 export const GET = endpoint(async () => {
   const user = await currentUser();
-  return json({ plans: listPlans(), usage: getUsage(user.id) });
+  const [plans, usage] = await Promise.all([listPlans(), getUsage(user.id)]);
+  return json({ plans, usage });
 });
 
 const body = z.object({ plan: z.enum(["free", "plus", "pro"]) });
@@ -17,7 +18,7 @@ const body = z.object({ plan: z.enum(["free", "plus", "pro"]) });
 export const PUT = endpoint(async (request: Request) => {
   const user = await currentUser();
   const { plan } = await readBody(request, body);
-  const chosen = listPlans().find((item) => item.id === plan);
+  const chosen = (await listPlans()).find((item) => item.id === plan);
   if (!chosen) throw new HttpError(404, "این طرح پیدا نشد.");
-  return json({ plan, usage: choosePlan(user.id, plan, chosen.credits) });
+  return json({ plan, usage: await choosePlan(user.id, plan, chosen.credits) });
 });

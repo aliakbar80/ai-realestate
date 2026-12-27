@@ -10,5 +10,5 @@ const body = z.object({ id: z.string().max(100).optional() });
 export const POST = endpoint(async (request: Request) => {
   const user = await currentUser();
   const { id } = await readBody(request, body);
-  return json({ notifications: markNotificationsRead(user.id, id) });
+  return json({ notifications: await markNotificationsRead(user.id, id) });
 });

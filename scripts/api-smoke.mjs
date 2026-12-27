@@ -41,7 +41,9 @@ await step("health reports the database", async () => {
   const { status, body } = await call("/api/health");
   assert.equal(status, 200);
   assert.equal(body.ok, true);
-  assert.equal(body.database, "sqlite");
+  assert.ok(["sqlite", "postgres"].includes(body.database.engine));
+  // A local run may fall back to SQLite when the configured PostgreSQL is out of reach.
+  if (body.database.fallback) console.log(`    (PostgreSQL in reach نیست: ${body.database.fallback})`);
 });
 
 await step("bootstrap gives a guest an account, content and seeded history", async () => {

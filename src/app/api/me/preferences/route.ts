@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export const PATCH = endpoint(async (request: Request) => {
   const user = await currentUser();
   const patch = await readBody(request, preferencesSchema);
-  const preferences = patchPreferences(user.id, patch);
+  const preferences = await patchPreferences(user.id, patch);
   // Turning history off means the stored history goes too.
-  if (patch.saveHistory === false) clearConversations(user.id);
+  if (patch.saveHistory === false) await clearConversations(user.id);
   return json({ preferences });
 });

@@ -15,6 +15,6 @@ export const POST = endpoint(async (request: Request) => {
   if (process.env.OTP_DEMO === "off") {
     throw new HttpError(501, "درگاه پیامک وصل نیست؛ برای ورود آزمایشی OTP_DEMO را روشن بگذار.");
   }
-  const { code, expiresAt } = issueCode(phone);
+  const { code, expiresAt } = await issueCode(phone);
   return json({ sent: true, channel: "demo", demoCode: code, expiresAt });
 });

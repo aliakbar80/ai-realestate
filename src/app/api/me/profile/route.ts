@@ -8,5 +8,5 @@ export const dynamic = "force-dynamic";
 export const PUT = endpoint(async (request: Request) => {
   const user = await currentUser();
   const profile = await readBody(request, profileSchema);
-  return json({ profile: saveProfile(user.id, profile) });
+  return json({ profile: await saveProfile(user.id, profile) });
 });

@@ -1,13 +1,13 @@
 import type { Area, Course, MarketRate, Plan } from "@/types";
-import { all, getDb, one } from "../db";
+import { all, one } from "../db";
 
-function list<T>(kind: string): T[] {
-  const rows = all<{ data: string }>(getDb().prepare("SELECT data FROM catalog WHERE kind = ? ORDER BY position"), kind);
+async function list<T>(kind: string): Promise<T[]> {
+  const rows = await all<{ data: string }>("SELECT data FROM catalog WHERE kind = ? ORDER BY position", [kind]);
   return rows.map((row) => JSON.parse(row.data) as T);
 }
 
-function byKey<T>(kind: string, key: string): T | null {
-  const row = one<{ data: string }>(getDb().prepare("SELECT data FROM catalog WHERE kind = ? AND key = ?"), kind, key);
+async function byKey<T>(kind: string, key: string): Promise<T | null> {
+  const row = await one<{ data: string }>("SELECT data FROM catalog WHERE kind = ? AND key = ?", [kind, key]);
   return row ? (JSON.parse(row.data) as T) : null;
 }
 
@@ -20,6 +20,7 @@ export const findCourse = (slug: string) => byKey<Course>("course", slug);
 export const listMarketRates = () => list<MarketRate>("market");
 export const listPlans = () => list<Plan>("plan");
 
-export function getCatalog() {
-  return { areas: listAreas(), courses: listCourses(), market: listMarketRates(), plans: listPlans() };
+export async function getCatalog() {
+  const [areas, courses, market, plans] = await Promise.all([listAreas(), listCourses(), listMarketRates(), listPlans()]);
+  return { areas, courses, market, plans };
 }

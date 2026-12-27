@@ -8,11 +8,11 @@ export const dynamic = "force-dynamic";
 
 export const GET = endpoint(async () => {
   const user = await currentUser();
-  return json({ orders: getLibrary(user.id).orders });
+  return json({ orders: (await getLibrary(user.id)).orders });
 });
 
 export const POST = endpoint(async (request: Request) => {
   const user = await currentUser();
   const order = await readBody(request, orderSchema);
-  return json({ order: addOrder(user.id, order) }, { status: 201 });
+  return json({ order: await addOrder(user.id, order) }, { status: 201 });
 });

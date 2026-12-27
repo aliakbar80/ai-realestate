@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
-import { getDb } from "./db";
+import { one, run } from "./db";
 import { createUser, findUser, type UserRow } from "./repos/users";
 
 export const SESSION_COOKIE = "melkara_sid";
@@ -18,19 +18,19 @@ async function cookieOptions() {
   };
 }
 
-export function createSession(userId: string) {
+export async function createSession(userId: string) {
   const token = randomBytes(24).toString("base64url");
   const now = new Date().toISOString();
-  getDb().prepare("INSERT INTO sessions (token, user_id, created_at, last_seen) VALUES (?, ?, ?, ?)").run(token, userId, now, now);
+  await run("INSERT INTO sessions (token, user_id, created_at, last_seen) VALUES (?, ?, ?, ?)", [token, userId, now, now]);
   return token;
 }
 
-export function dropSession(token: string) {
-  getDb().prepare("DELETE FROM sessions WHERE token = ?").run(token);
+export async function dropSession(token: string) {
+  await run("DELETE FROM sessions WHERE token = ?", [token]);
 }
 
 async function startSession(userId: string) {
-  const token = createSession(userId);
+  const token = await createSession(userId);
   (await cookies()).set(SESSION_COOKIE, token, await cookieOptions());
   return token;
 }
@@ -39,19 +39,17 @@ export async function currentUser(): Promise<UserRow> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token) {
-    const row = getDb()
-      .prepare("SELECT user_id FROM sessions WHERE token = ?")
-      .get(token) as { user_id: string } | undefined;
-    const user = row ? findUser(row.user_id) : null;
+    const row = await one<{ user_id: string }>("SELECT user_id FROM sessions WHERE token = ?", [token]);
+    const user = row ? await findUser(row.user_id) : null;
     if (user) {
-      getDb().prepare("UPDATE sessions SET last_seen = ? WHERE token = ?").run(new Date().toISOString(), token);
+      await run("UPDATE sessions SET last_seen = ? WHERE token = ?", [new Date().toISOString(), token]);
       return user;
     }
     jar.delete(SESSION_COOKIE);
   }
   // Anyone who opens the app gets a real account row, so their data has a home
   // before they sign in.
-  const user = createUser(randomUUID());
+  const user = await createUser(randomUUID());
   await startSession(user.id);
   return user;
 }
@@ -65,13 +63,13 @@ export async function currentUser(): Promise<UserRow> {
 export async function switchSession(targetId: string) {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (token) dropSession(token);
+  if (token) await dropSession(token);
   return startSession(targetId);
 }
 
 export async function signOut() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (token) dropSession(token);
+  if (token) await dropSession(token);
   jar.delete(SESSION_COOKIE);
 }

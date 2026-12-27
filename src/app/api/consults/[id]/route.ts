@@ -11,5 +11,5 @@ export const PATCH = endpoint(async (request: Request, { params }: { params: Pro
   const user = await currentUser();
   const { id } = await params;
   const { status } = await readBody(request, body);
-  return json(setConsultStatus(user.id, id, status));
+  return json(await setConsultStatus(user.id, id, status));
 });

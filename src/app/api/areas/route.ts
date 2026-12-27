@@ -3,4 +3,4 @@ import { listAreas } from "@/server/repos/catalog";
 
 export const dynamic = "force-dynamic";
 
-export const GET = endpoint(() => json({ areas: listAreas() }));
+export const GET = endpoint(async () => json({ areas: await listAreas() }));

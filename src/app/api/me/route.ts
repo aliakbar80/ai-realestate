@@ -6,18 +6,19 @@ export const dynamic = "force-dynamic";
 
 export const GET = endpoint(async () => {
   const user = await currentUser();
+  const [profile, preferences, usage] = await Promise.all([getProfile(user.id), getPreferences(user.id), getUsage(user.id)]);
   return json({
     user: { id: user.id, name: user.name, phone: user.phone, signedIn: user.kind !== "guest" },
-    profile: getProfile(user.id),
-    preferences: getPreferences(user.id),
-    usage: getUsage(user.id),
+    profile,
+    preferences,
+    usage,
   });
 });
 
 /** Deletes the account and everything written under it. */
 export const DELETE = endpoint(async () => {
   const user = await currentUser();
-  deleteUser(user.id);
+  await deleteUser(user.id);
   await signOut();
   return json({ ok: true });
 });

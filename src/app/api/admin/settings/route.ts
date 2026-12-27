@@ -1,7 +1,6 @@
-import { endpoint, json, readBody } from "@/server/http";
+import { HttpError, endpoint, json, readBody } from "@/server/http";
 import { getAdminSettings, saveAdminSettings } from "@/server/repos/admin";
 import { adminSchema } from "@/server/schemas";
-import { HttpError } from "@/server/http";
 
 export const dynamic = "force-dynamic";
 
@@ -14,11 +13,11 @@ function guard(request: Request) {
 
 export const GET = endpoint(async (request: Request) => {
   guard(request);
-  return json(getAdminSettings());
+  return json(await getAdminSettings());
 });
 
 export const PUT = endpoint(async (request: Request) => {
   guard(request);
   const patch = await readBody(request, adminSchema);
-  return json(saveAdminSettings(patch));
+  return json(await saveAdminSettings(patch));
 });
