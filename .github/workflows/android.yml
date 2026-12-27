@@ -49,9 +49,17 @@ jobs:
         working-directory: mobile/android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Show what was built
+      # The APK is the deliverable, so the build fails if it stops being the right
+      # app: right package, and the two permissions the chat needs.
+      - name: Check what the APK declares
         working-directory: mobile/android
         run: |
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          "$AAPT" dump badging app/build/outputs/apk/debug/app-debug.apk > /tmp/badging.txt
+          grep -q "package: name='ir.melkara.app'" /tmp/badging.txt
+          grep -q "uses-permission: name='android.permission.INTERNET'" /tmp/badging.txt
+          grep -q "uses-permission: name='android.permission.RECORD_AUDIO'" /tmp/badging.txt
+          grep -E "^package:" /tmp/badging.txt
           ls -lh app/build/outputs/apk/debug/
           sha256sum app/build/outputs/apk/debug/app-debug.apk
 
