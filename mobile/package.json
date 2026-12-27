@@ -1,0 +1,17 @@
+{
+  "name": "melkara-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "description": "پوستهٔ اندروید ملک‌آرا: همان سایت، تمام‌صفحه و نصب‌شدنی",
+  "scripts": {
+    "sync": "cap sync android",
+    "apk": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
