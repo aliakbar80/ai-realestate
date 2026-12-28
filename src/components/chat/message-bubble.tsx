@@ -14,7 +14,7 @@ import type { ChatMessage, MessagePart } from "@/types";
 
 function Typing() {
   return (
-    <span role="status" aria-label="ملک‌آرا در حال نوشتن است" className="flex h-6 items-center gap-1">
+    <span role="status" aria-label="vahidi ai در حال نوشتن است" className="flex h-6 items-center gap-1">
       {[0, 1, 2].map((i) => (
         <span key={i} className="size-1.5 rounded-full bg-primary" style={{ animation: `typing 1.1s ${i * 0.15}s infinite` }} />
       ))}
@@ -59,7 +59,7 @@ export function MessageBubble({ message, onRetry, onOpen, onAsk }: Props) {
 
   return (
     <li className={cn("animate-rise flex flex-col gap-1.5", isUser ? "items-start" : "items-stretch")}>
-      {!isUser && <p className="text-xs font-bold text-primary-text">ملک‌آرا</p>}
+      {!isUser && <p className="text-xs font-bold text-primary-text">vahidi ai</p>}
       {parts.map((part, index) =>
         part.type === "block" ? (
           <ReplyBlock key={index} block={part.block} onOpen={onOpen} onAsk={onAsk} />

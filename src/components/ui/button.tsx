@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 type Variant = "primary" | "secondary" | "outline" | "ghost" | "danger";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-primary text-white hover:brightness-110",
+  primary: "bg-primary text-primary-ink hover:brightness-105",
   secondary: "bg-primary-soft text-primary-text hover:brightness-95",
   outline: "border border-line bg-surface text-fg hover:border-primary",
   ghost: "text-primary-text hover:bg-primary-soft",

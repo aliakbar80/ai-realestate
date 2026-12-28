@@ -76,8 +76,11 @@ export interface UserProfileService {
 }
 
 export interface AuthService {
-  requestCode(phone: string): Promise<void>;
+  /** With no SMS gateway the server returns the code so the screen can show it. */
+  requestCode(phone: string): Promise<{ demoCode?: string }>;
   verifyCode(phone: string, code: string): Promise<{ name: string; phone: string }>;
+  telegram(): Promise<{ name: string; phone: string }>;
+  signOut(): Promise<void>;
 }
 
 export interface RecommendationService {

@@ -1,0 +1,86 @@
+name: Android APK
+
+# The APK is built here, not on a laptop: the runner already has the JDK and the
+# Android SDK, which this project's Node setup does not.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android.yml"
+
+# Creating the release asset needs more than the default read-only token.
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Show the Android SDK that is already installed
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platforms" 2>/dev/null | tail -3
+
+      - name: Install the wrapper's dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Copy the web folder and the config into the Android project
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Build the debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      # The APK is the deliverable, so the build fails if it stops being the right
+      # app: right package, and the two permissions the chat needs.
+      - name: Check what the APK declares
+        working-directory: mobile/android
+        run: |
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          "$AAPT" dump badging app/build/outputs/apk/debug/app-debug.apk > /tmp/badging.txt
+          grep -q "package: name='ai.vahidi.app'" /tmp/badging.txt
+          grep -q "application-label:'vahidi ai'" /tmp/badging.txt
+          grep -q "uses-permission: name='android.permission.INTERNET'" /tmp/badging.txt
+          grep -q "uses-permission: name='android.permission.RECORD_AUDIO'" /tmp/badging.txt
+          grep -E "^package:" /tmp/badging.txt
+          ls -lh app/build/outputs/apk/debug/
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: melkara-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # A release asset has a plain download link that works without signing in to
+      # Actions; the tag is moved on every manual build.
+      - name: Publish a download link
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest mobile/android/app/build/outputs/apk/debug/app-debug.apk \
+            --title "ملک‌آرا — نسخهٔ اندروید" \
+            --notes "ساخته‌شده از کامیت ${GITHUB_SHA}. با کلید debug امضا شده و برای نصب دستی است: دانلود، باز کردن فایل، اجازهٔ نصب از منبع ناشناس." \
+            --prerelease

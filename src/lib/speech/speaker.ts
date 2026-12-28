@@ -94,7 +94,7 @@ function playDevice(text: string, voice: SpeechSynthesisVoice) {
   });
 }
 
-const CHECK = "سلام. صدای ملک‌آرا را می‌شنوی؟";
+const CHECK = "سلام. صدای vahidi ai را می‌شنوی؟";
 
 /** Tries the device voice, then the server, and says what happened — for the «تست صدا» button. */
 export async function checkVoice(): Promise<{ ok: boolean; message: string }> {

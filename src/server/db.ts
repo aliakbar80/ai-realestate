@@ -1,0 +1,159 @@
+import { join } from "node:path";
+import { AREAS } from "@/mocks/areas";
+import { COURSES } from "@/mocks/courses";
+import { MARKET_RATES } from "@/mocks/market";
+import { PLANS } from "@/mocks/plans";
+import { DEFAULT_ADMIN } from "./defaults";
+import { createPostgresDriver } from "./drivers/postgres";
+import { createSqliteDriver } from "./drivers/sqlite";
+import { scoped, type Driver, type Row } from "./driver";
+import { SCHEMA, SCHEMA_VERSION } from "./schema";
+
+/** Where the local SQLite file lives when no PostgreSQL is configured. */
+export function databasePath() {
+  return process.env.DATABASE_PATH ?? join(process.cwd(), ".data", "melkara.db");
+}
+
+export function databaseUrl() {
+  const url = process.env.DATABASE_URL?.trim();
+  return url ? url : null;
+}
+
+interface DbState {
+  ready: Promise<Driver> | null;
+  driver: Driver | null;
+  /** Set when PostgreSQL was configured but the server could not be reached. */
+  fallback: string | null;
+}
+
+/** One connection per process, kept on `globalThis`: Next bundles server code per route. */
+const globalState = globalThis as unknown as { __melkaraDb?: DbState };
+const state = (globalState.__melkaraDb ??= { ready: null, driver: null, fallback: null });
+
+export function getDriver(): Promise<Driver> {
+  state.ready ??= start();
+  return state.ready;
+}
+
+async function start(): Promise<Driver> {
+  const url = databaseUrl();
+  if (url) {
+    try {
+      const driver = await prepare(await createPostgresDriver(url));
+      state.driver = driver;
+      state.fallback = null;
+      return driver;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      if (process.env.DATABASE_FALLBACK !== "on") {
+        state.ready = null;
+        throw new Error(
+          `اتصال به PostgreSQL برقرار نشد (${reason}). DATABASE_URL را بررسی کن؛ ` +
+            `برای اینکه موقتاً با فایل محلی بالا بیاید DATABASE_FALLBACK=on بگذار.`,
+        );
+      }
+      console.warn(`[db] PostgreSQL در دسترس نیست، موقتاً SQLite محلی: ${reason}`);
+      state.fallback = reason;
+    }
+  }
+  const driver = await prepare(createSqliteDriver(databasePath()));
+  state.driver = driver;
+  return driver;
+}
+
+/** Schema, version check and the reference rows every install starts with. */
+async function prepare(driver: Driver): Promise<Driver> {
+  const existing = await tableVersion(driver);
+  if (existing && existing !== SCHEMA_VERSION) {
+    await driver.close();
+    throw new Error(
+      `پایگاه‌داده با نسخهٔ ${existing} ساخته شده و کد به ${SCHEMA_VERSION} رسیده است. ` +
+        `از داده‌ها نسخهٔ پشتیبان بگیر و پایگاه‌دادهٔ تازه بساز.`,
+    );
+  }
+  await driver.exec(SCHEMA);
+  await driver.run("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [
+    "schema_version",
+    SCHEMA_VERSION,
+  ]);
+  await seed(driver);
+  return driver;
+}
+
+/** A brand-new database has no `meta` table yet; that is not an error. */
+async function tableVersion(driver: Driver) {
+  try {
+    const rows = await driver.all<{ value: string }>("SELECT value FROM meta WHERE key = ?", ["schema_version"]);
+    return rows[0]?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function seed(driver: Driver) {
+  const rows: [string, string, number, unknown][] = [
+    ...AREAS.map((area, index) => ["area", area.slug, index, area] as [string, string, number, unknown]),
+    ...COURSES.map((course, index) => ["course", course.slug, index, course] as [string, string, number, unknown]),
+    ...MARKET_RATES.map((rate, index) => ["market", rate.id, index, rate] as [string, string, number, unknown]),
+    ...PLANS.map((plan, index) => ["plan", plan.id, index, plan] as [string, string, number, unknown]),
+  ];
+  await driver.transaction(async () => {
+    for (const [kind, key, position, data] of rows) {
+      await driver.run(
+        "INSERT INTO catalog (kind, key, position, data) VALUES (?, ?, ?, ?) ON CONFLICT(kind, key) DO UPDATE SET position = excluded.position, data = excluded.data",
+        [kind, key, position, JSON.stringify(data)],
+      );
+    }
+  });
+  for (const [key, value] of Object.entries(DEFAULT_ADMIN)) {
+    await driver.run("INSERT INTO admin_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING", [key, JSON.stringify(value)]);
+  }
+}
+
+/** Rows for a query. Inside a transaction the same connection is used. */
+export async function all<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const inside = scoped.getStore();
+  return inside ? inside.all<T>(sql, params) : (await getDriver()).all<T>(sql, params);
+}
+
+export async function one<T>(sql: string, params: unknown[] = []): Promise<T | null> {
+  const rows = await all<T>(sql, params);
+  return rows[0] ?? null;
+}
+
+export async function run(sql: string, params: unknown[] = []): Promise<void> {
+  const inside = scoped.getStore();
+  if (inside) return inside.run(sql, params);
+  await (await getDriver()).run(sql, params);
+}
+
+/** Nested calls join the transaction that is already open. */
+export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
+  if (scoped.getStore()) return fn();
+  return (await getDriver()).transaction(fn);
+}
+
+export type { Row };
+
+export async function databaseInfo() {
+  try {
+    const driver = await getDriver();
+    return { engine: driver.kind, fallback: state.fallback, path: driver.kind === "sqlite" ? databasePath() : null };
+  } catch (error) {
+    return { engine: "unavailable" as const, fallback: null, path: null, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** Tests only: put another database behind the same repository code. */
+export async function configureDriver(factory: () => Promise<Driver>) {
+  state.ready = factory().then((driver) => prepare(driver));
+  state.driver = await state.ready;
+  return state.driver;
+}
+
+export async function resetDb() {
+  await state.driver?.close().catch(() => undefined);
+  state.driver = null;
+  state.ready = null;
+  state.fallback = null;
+}

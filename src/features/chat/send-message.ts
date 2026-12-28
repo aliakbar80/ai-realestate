@@ -52,8 +52,13 @@ async function reply(conversationId: string, text: string, event?: "profile-save
         else waiting.push(card);
       } else if (chunk.type === "delta") {
         speaker?.push(chunk.text);
-        const last = parts.at(-1);
-        const withText: MessagePart[] = last?.type === "text" ? [...parts.slice(0, -1), { type: "text", text: last.text + chunk.text }] : [...parts, { type: "text", text: chunk.text }];
+        // A card can land in the middle of a sentence; the words still belong to
+        // the one text part, and text always reads before the cards.
+        const at = parts.findLastIndex((part) => part.type === "text");
+        const withText: MessagePart[] =
+          at >= 0
+            ? parts.map((part, index) => (index === at && part.type === "text" ? { type: "text", text: part.text + chunk.text } : part))
+            : [{ type: "text", text: chunk.text }, ...parts];
         parts = withText;
         if (waiting.length) {
           const held = waiting;
@@ -73,6 +78,8 @@ async function reply(conversationId: string, text: string, event?: "profile-save
       }
     }
   } catch (error) {
+    // Left in the console so a failed reply can be told apart from a slow one.
+    if (!isAbortError(error)) console.warn("[reply-failed]", error);
     if (speaker) stopSpeaking();
     useChatStore.getState().updateMessage(conversationId, id, { activity: undefined, status: isAbortError(error) ? "stopped" : "error" });
   } finally {

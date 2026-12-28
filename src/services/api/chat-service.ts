@@ -34,6 +34,9 @@ export class ApiChatService implements ChatService {
 
   async *streamReply(request: ChatRequest, signal?: AbortSignal): AsyncIterable<ChatEvent> {
     let answered = false;
+    // Cards can arrive before the model's words; if it then fails, the words
+    // still come from the sample assistant instead of an error.
+    let cards = 0;
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
@@ -53,6 +56,7 @@ export class ApiChatService implements ChatService {
       for await (const line of lines(response.body)) {
         const event = JSON.parse(line) as ChatEvent | { type: "error" };
         if (event.type === "error") throw new Error("model failed");
+        if (event.type === "block") cards += 1;
         answered ||= event.type === "delta" || event.type === "block";
         yield event;
         if (event.type === "done") return;
@@ -60,8 +64,14 @@ export class ApiChatService implements ChatService {
       throw new Error("reply ended early");
     } catch (error) {
       // Half an answer can't be swapped for another one; let the user retry.
-      if (answered || signal?.aborted || isAbortError(error)) throw error;
+      if (signal?.aborted || isAbortError(error)) throw error;
+      if (answered && !cards) throw error;
       for await (const event of this.fallback.streamReply(request, signal)) {
+        if (event.type === "block" || event.type === "activity") {
+          // The cards are already on screen; only the missing words are wanted.
+          if (!cards) yield event;
+          continue;
+        }
         yield event.type === "done" ? { ...event, offline: true } : event;
       }
     }

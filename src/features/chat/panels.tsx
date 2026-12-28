@@ -6,8 +6,7 @@ import { AreaDetailView, AreasView, CompareView, SavedView, ScenarioView } from 
 import { MarketView } from "@/features/areas/market-view";
 import { CatalogView, CheckoutView, CourseView, MyCoursesView, PaymentResultView, PreviewView } from "@/features/courses/course-views";
 import { AssetsView, IntakeView, PowerView } from "@/features/finance/finance-views";
-import { findArea } from "@/mocks/areas";
-import { findCourse } from "@/mocks/courses";
+import { catalogArea, catalogCourse } from "@/stores/catalog-store";
 
 export interface Panel {
   title: string;
@@ -43,11 +42,11 @@ export function resolvePanel(href: string): Panel | null {
 
   const [section, slug = "", sub] = url.pathname.split("/").filter(Boolean);
   if (section === "areas" && !sub) {
-    const area = findArea(slug);
+    const area = catalogArea(slug);
     return area ? { title: area.name, render: () => <AreaDetailView area={area} /> } : null;
   }
   if (section === "courses") {
-    const course = findCourse(slug);
+    const course = catalogCourse(slug);
     if (!course) return null;
     if (!sub) return { title: course.title, render: () => <CourseView course={course} /> };
     const lesson = Number(url.searchParams.get("lesson") ?? 0);

@@ -16,7 +16,7 @@ export function QuotaPaused({ total, choosingPlan, onShowPlans }: { total: numbe
       </p>
       <Card className="space-y-2">
         <h2 className="font-extrabold">سهمیه رایگان تمام شد</h2>
-        <p className="text-[13px] leading-6">برای فرستادن پیام جدید، اشتراک ملک‌آرا را فعال کن.</p>
+        <p className="text-[13px] leading-6">برای فرستادن پیام جدید، اشتراک vahidi ai را فعال کن.</p>
         <p className="text-xs leading-6 text-muted">پیام‌های قبلی محفوظ‌اند و خرید همین‌جا داخل گفتگو انجام می‌شود.</p>
       </Card>
       {disabled}

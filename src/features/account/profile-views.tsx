@@ -15,8 +15,9 @@ import { APP_NAME } from "@/constants/app";
 import { routes } from "@/constants/routes";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { faDigits, faNumber } from "@/lib/format";
-import { PLANS } from "@/mocks/plans";
+import { deleteAccountAndReset, signOutEverywhere } from "@/stores/bootstrap";
 import { useChatStore } from "@/stores/chat-store";
+import { usePlans } from "@/stores/catalog-store";
 import { useLibraryStore } from "@/stores/library-store";
 import { useUiStore } from "@/stores/ui-store";
 import { useUserStore, type Preferences } from "@/stores/user-store";
@@ -28,6 +29,7 @@ export function ProfileView() {
   const unread = useLibraryStore((s) => s.notifications.filter((n) => !n.read).length);
   const plan = useLibraryStore((s) => s.plan);
   const credits = useLibraryStore((s) => s.credits);
+  const plans = usePlans();
 
   const links = [
     [Wallet, "پروفایل مالی", "دارایی، نقدشوندگی و هدف", routes.assets],
@@ -35,7 +37,7 @@ export function ProfileView() {
     [Bookmark, "مناطق ذخیره‌شده", "محله‌های منتخب", routes.saved],
     [FileText, "گزارش‌ها", "مقایسه‌های ذخیره‌شده", routes.reports],
     [BookOpen, "دوره‌های من", "آموزش‌های فعال", routes.myCourses],
-    [CreditCard, "طرح و اعتبار", `${PLANS.find((p) => p.id === plan)?.name} · ${faNumber(credits)} اعتبار`, routes.plans],
+    [CreditCard, "طرح و اعتبار", `${plans.find((p) => p.id === plan)?.name ?? "رایگان"} · ${faNumber(credits)} اعتبار`, routes.plans],
     [Receipt, "سفارش‌ها", "وضعیت پرداخت‌ها", routes.orders],
     [Headset, "پیگیری مشاوره", "درخواست‌های کارشناس", routes.consultStatus],
     [Bell, "اعلان‌ها", unread ? `${faNumber(unread)} خوانده‌نشده` : "همه خوانده شده", routes.notifications],
@@ -55,8 +57,8 @@ export function ProfileView() {
             {session ? (
               <Button
                 variant="outline"
-                onClick={() => {
-                  useUserStore.getState().setSession(null);
+                onClick={async () => {
+                  await signOutEverywhere();
                   useUiStore.getState().showToast("از حساب خارج شدی");
                 }}
               >
@@ -81,19 +83,12 @@ export function ProfileView() {
   );
 }
 
+/** The server writes the file: everything it holds about this account. */
 function exportData() {
-  const { profile, preferences } = useUserStore.getState();
-  const { conversations } = useChatStore.getState();
-  const { savedAreas, orders, consults, tickets, reports } = useLibraryStore.getState();
-  const blob = new Blob([JSON.stringify({ profile, preferences, conversations, savedAreas, orders, consults, tickets, reports }, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = url;
+  link.href = "/api/me/export";
   link.download = "melkara-data.json";
   link.click();
-  URL.revokeObjectURL(url);
 }
 
 export function SettingsView() {
@@ -143,7 +138,7 @@ export function SettingsView() {
           />
           <Switch label="پیشنهاد دوره‌ها" description="نمایش آموزش مرتبط در گفتگو" checked={preferences.courseSuggestions} onChange={(v) => set({ courseSuggestions: v })} />
           <Switch label="اعلان‌ها" description="اعلان‌های داخل برنامه" checked={preferences.notifications} onChange={(v) => set({ notifications: v })} />
-          <Switch label="ذخیره تاریخچه گفتگو" description="روی همین دستگاه" checked={preferences.saveHistory} onChange={(v) => set({ saveHistory: v })} />
+          <Switch label="ذخیره تاریخچه گفتگو" description="روی سرور؛ خاموش باشد فقط در همین مرورگر می‌ماند" checked={preferences.saveHistory} onChange={(v) => set({ saveHistory: v })} />
 
           <h2 className="pt-2 text-sm font-bold">داده‌های من</h2>
           <Button variant="outline" full onClick={exportData}>
@@ -162,17 +157,17 @@ export function SettingsView() {
           <ConfirmButton
             full
             question="حساب و همه داده‌های این دستگاه حذف شود؟ این کار برگشت ندارد."
-            onConfirm={() => {
-              useUserStore.getState().reset();
-              useChatStore.getState().clear();
-              useLibraryStore.getState().reset();
+            onConfirm={async () => {
+              await deleteAccountAndReset();
               toast("حساب و داده‌ها حذف شد");
               router.push(routes.home);
             }}
           >
             حذف حساب
           </ConfirmButton>
-          <Notice secure>{APP_NAME} در این نسخه هیچ داده‌ای به سرور نمی‌فرستد.</Notice>
+          <Notice secure>
+            داده‌هایت روی سرور خود {APP_NAME} نگه داشته می‌شود: پروفایل، گفتگوها، سفارش‌ها و گزارش‌ها. هر وقت بخواهی همه را یک‌جا می‌گیری یا حذف می‌کنی.
+          </Notice>
         </>
       )}
     </Page>

@@ -25,7 +25,7 @@ const COPY: Record<VoiceStatus, { pill: string; title: string; hint: string; moo
   connecting: { pill: "در حال اتصال…", title: "در حال اتصال", hint: "چند لحظه صبر کن.", mood: "thinking" },
   listening: { pill: "اتصال زنده", title: "دارم گوش می‌دهم", hint: "راحت صحبت کن؛ متن گفتگو پایین نمایش داده می‌شود.", mood: "listening" },
   thinking: { pill: "اتصال زنده", title: "دارم بررسی می‌کنم", hint: "بودجه و محدودیت‌ها را کنار هم می‌گذارم.", mood: "thinking" },
-  speaking: { pill: "اتصال زنده", title: "ملک‌آرا در حال پاسخ است", hint: "برای پرسیدن سؤال بعدی، پاسخ را متوقف کن.", mood: "speaking" },
+  speaking: { pill: "اتصال زنده", title: "vahidi ai در حال پاسخ است", hint: "برای پرسیدن سؤال بعدی، پاسخ را متوقف کن.", mood: "speaking" },
   muted: { pill: "میکروفون خاموش", title: "میکروفون خاموش است", hint: "برای ادامه، میکروفون را روشن کن.", mood: "muted" },
   paused: { pill: "مکث", title: "گفتگو متوقف است", hint: "هر وقت خواستی ادامه بده.", mood: "muted" },
   disconnected: { pill: "اتصال قطع شد", title: "ارتباط برقرار نیست", hint: "اینترنت را بررسی کن و دوباره وصل شو. متن گفتگو ذخیره شده است.", mood: "disconnected" },
@@ -37,7 +37,7 @@ function Control({ label, onClick, disabled, variant = "plain", children }: { la
       <span
         className={cn(
           "grid place-items-center rounded-full",
-          variant === "primary" ? "size-16 bg-primary text-white" : "size-12 bg-surface-2 text-fg",
+          variant === "primary" ? "size-16 bg-primary text-primary-ink" : "size-12 bg-surface-2 text-fg",
           variant === "danger" && "bg-danger-soft text-danger",
         )}
       >
@@ -200,7 +200,7 @@ export function VoiceView() {
               <ol className="max-h-64 space-y-3 overflow-y-auto text-[13px] leading-6">
                 {lines.map((line) => (
                   <li key={line.id}>
-                    <span className="font-bold text-primary-text">{line.role === "user" ? "تو" : "ملک‌آرا"}: </span>
+                    <span className="font-bold text-primary-text">{line.role === "user" ? "تو" : "vahidi ai"}: </span>
                     {line.text}
                   </li>
                 ))}

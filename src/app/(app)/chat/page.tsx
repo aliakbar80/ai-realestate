@@ -5,7 +5,7 @@ import { ChatView } from "@/features/chat/chat-view";
 
 export const metadata: Metadata = {
   title: "گفتگوی متنی",
-  description: "گفتگو با مشاور هوشمند ملک‌آرا",
+  description: "گفتگو با مشاور هوشمند vahidi ai",
 };
 
 export default function Page() {

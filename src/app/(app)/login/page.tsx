@@ -3,7 +3,7 @@ import { LoginView } from "@/features/account/auth-views";
 
 export const metadata: Metadata = {
   title: "ورود",
-  description: "ورود به ملک‌آرا",
+  description: "ورود به vahidi ai",
 };
 
 export default function Page() {

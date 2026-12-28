@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Design tokens taken from the «سیستم طراحی · ملک‌آرا» Figma frame. */
+/* Design tokens taken from the «سیستم طراحی · vahidi ai» Figma frame. */
 :root,
 [data-theme="light"] {
   --bg: #f5f6fa;
@@ -9,9 +9,13 @@
   --fg: #111827;
   --muted: #555d72;
   --line: #e4e7f0;
-  --primary: #7657f6;
-  --primary-text: #6948e8;
-  --primary-soft: #eee9ff;
+  /* The brand: the yellow of the «vahidi ai» mark, with its navy on top. */
+  --primary: #ffc501;
+  --primary-text: #1b2e66;
+  --primary-soft: #fff2bf;
+  /* Text that sits on the yellow fill; white would disappear on it. */
+  --primary-ink: #14234f;
+  --brand-navy: #1b2e66;
   --teal: #20c9b0;
   --teal-text: #0d7a6b;
   --teal-soft: #e2f8f4;
@@ -30,9 +34,11 @@
   --fg: #f5f6fa;
   --muted: #b5bbd3;
   --line: #343e59;
-  --primary: #7657f6;
-  --primary-text: #c3b3ff;
-  --primary-soft: #2d2453;
+  --primary: #ffc501;
+  --primary-text: #ffd54a;
+  --primary-soft: #3a2f0d;
+  --primary-ink: #14234f;
+  --brand-navy: #1b2e66;
   --teal: #20c9b0;
   --teal-text: #83efda;
   --teal-soft: #143b3b;
@@ -54,6 +60,8 @@
   --color-primary: var(--primary);
   --color-primary-text: var(--primary-text);
   --color-primary-soft: var(--primary-soft);
+  --color-primary-ink: var(--primary-ink);
+  --color-brand-navy: var(--brand-navy);
   --color-teal: var(--teal);
   --color-teal-text: var(--teal-text);
   --color-teal-soft: var(--teal-soft);
@@ -90,14 +98,14 @@
 
 /* AI orb — geometry mirrors the «مدار هوش مصنوعی» Figma frame. */
 .orb-glow {
-  background: radial-gradient(closest-side, rgb(118 97 238 / 0.45), rgb(95 66 234 / 0.18) 50%, transparent);
+  background: radial-gradient(closest-side, rgb(255 197 1 / 0.45), rgb(255 197 1 / 0.16) 50%, transparent);
 }
 .orb-core {
-  background: radial-gradient(circle at 30% 35%, #e4fff8 0%, #78e5df 20%, #8466fe 45%, #5239c1 66%, #241748 82%);
-  border: 1px solid rgb(195 179 255 / 0.62);
+  background: radial-gradient(circle at 30% 35%, #fffbe6 0%, #ffe066 20%, #ffc501 48%, #c8920a 72%, #1b2e66 96%);
+  border: 1px solid rgb(27 46 102 / 0.35);
 }
 .orb-card {
-  background: linear-gradient(110deg, #25204e 0%, #151835 52%, #111827 100%);
+  background: linear-gradient(110deg, #1b2e66 0%, #152450 52%, #111827 100%);
 }
 
 @keyframes orb-breathe {

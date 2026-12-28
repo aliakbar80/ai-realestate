@@ -1,0 +1,16 @@
+{
+  "appId": "ai.vahidi.app",
+  "appName": "vahidi ai",
+  "webDir": "www",
+  "server": {
+    "url": "https://ai-realestate-psi.vercel.app",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "backgroundColor": "#f5f6fa",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

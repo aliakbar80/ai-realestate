@@ -4,6 +4,19 @@ import { STORAGE_PREFIX } from "@/constants/app";
 import { seedNotifications, seedReports } from "@/mocks/seed";
 import type { AppNotification, ConsultRequest, Order, Plan, Report, SupportTicket } from "@/types";
 import { jsonStorage } from "./storage";
+import {
+  syncCancelConsult,
+  syncCart,
+  syncConsult,
+  syncNotification,
+  syncOrder,
+  syncPlan,
+  syncReadNotifications,
+  syncReport,
+  syncSavedArea,
+  syncSentMessage,
+  syncTicket,
+} from "./sync";
 import { useUserStore } from "./user-store";
 
 interface LibraryState {
@@ -32,6 +45,8 @@ interface LibraryState {
   addReport: (report: Report) => boolean;
   choosePlan: (plan: Plan) => void;
   reset: () => void;
+  /** Values that came from the server: stored, not sent back. */
+  applyServer: (patch: Partial<LibraryState>) => void;
 }
 
 const initial = {
@@ -54,31 +69,60 @@ export const useLibraryStore = create<LibraryState>()(
   persist(
     (set, get) => ({
       ...initial,
-      countMessage: () => set((s) => ({ sentMessages: s.sentMessages + 1 })),
+      applyServer: (patch) => set({ ...patch, seeded: true }),
+      countMessage: () => {
+        set((s) => ({ sentMessages: s.sentMessages + 1 }));
+        syncSentMessage();
+      },
       seed: () =>
         set((s) => (s.seeded ? s : { seeded: true, notifications: seedNotifications(), reports: seedReports() })),
-      toggleSavedArea: (slug) =>
+      toggleSavedArea: (slug) => {
+        const saved = !get().savedAreas.includes(slug);
         set((s) => ({
-          savedAreas: s.savedAreas.includes(slug) ? s.savedAreas.filter((x) => x !== slug) : [...s.savedAreas, slug],
-        })),
-      setCart: (cart) => set({ cart }),
-      addOrder: (order) => set((s) => ({ orders: [order, ...s.orders], cart: null })),
-      addConsult: (consult) => set((s) => ({ consults: [consult, ...s.consults] })),
-      cancelConsult: (id) =>
-        set((s) => ({ consults: s.consults.map((c) => (c.id === id ? { ...c, status: "cancelled" } : c)) })),
-      addTicket: (ticket) => set((s) => ({ tickets: [ticket, ...s.tickets] })),
+          savedAreas: saved ? [...s.savedAreas, slug] : s.savedAreas.filter((x) => x !== slug),
+        }));
+        syncSavedArea(slug, saved);
+      },
+      setCart: (cart) => {
+        set({ cart });
+        syncCart(cart);
+      },
+      addOrder: (order) => {
+        set((s) => ({ orders: [order, ...s.orders], cart: null }));
+        syncOrder(order);
+      },
+      addConsult: (consult) => {
+        set((s) => ({ consults: [consult, ...s.consults] }));
+        syncConsult(consult);
+      },
+      cancelConsult: (id) => {
+        set((s) => ({ consults: s.consults.map((c) => (c.id === id ? { ...c, status: "cancelled" } : c)) }));
+        syncCancelConsult(id);
+      },
+      addTicket: (ticket) => {
+        set((s) => ({ tickets: [ticket, ...s.tickets] }));
+        syncTicket(ticket);
+      },
       notify: (n) => {
         if (!useUserStore.getState().preferences.notifications) return;
-        set((s) => ({ notifications: [{ ...n, read: false, createdAt: new Date().toISOString() }, ...s.notifications] }));
+        const item = { ...n, read: false, createdAt: new Date().toISOString() };
+        set((s) => ({ notifications: [item, ...s.notifications] }));
+        syncNotification(item);
       },
-      markRead: (id) =>
-        set((s) => ({ notifications: s.notifications.map((n) => (!id || n.id === id ? { ...n, read: true } : n)) })),
+      markRead: (id) => {
+        set((s) => ({ notifications: s.notifications.map((n) => (!id || n.id === id ? { ...n, read: true } : n)) }));
+        syncReadNotifications(id);
+      },
       addReport: (report) => {
         if (get().credits < REPORT_COST) return false;
         set((s) => ({ reports: [report, ...s.reports], credits: s.credits - REPORT_COST }));
+        syncReport(report);
         return true;
       },
-      choosePlan: (plan) => set((s) => ({ plan: plan.id, credits: s.credits + plan.credits })),
+      choosePlan: (plan) => {
+        set((s) => ({ plan: plan.id, credits: s.credits + plan.credits }));
+        syncPlan(plan.id);
+      },
       reset: () => set({ ...initial, seeded: true }),
     }),
     { name: `${STORAGE_PREFIX}.library.v1`, storage: jsonStorage, skipHydration: true },

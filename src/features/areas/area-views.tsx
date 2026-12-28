@@ -18,7 +18,7 @@ import { calculateBuyingPower } from "@/features/finance/buying-power";
 import { useAsync } from "@/hooks/use-async";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { faNumber, money } from "@/lib/format";
-import { AREAS, findArea } from "@/mocks/areas";
+import { catalogArea, useAreas } from "@/stores/catalog-store";
 import { DEMO_PROFILE } from "@/mocks/seed";
 import { recommendationService } from "@/services";
 import { useLibraryStore } from "@/stores/library-store";
@@ -120,10 +120,11 @@ export function AreaDetailView({ area }: { area: Area }) {
 export function CompareView() {
   const params = useSearchParams();
   const { power } = usePower();
-  const first = findArea(params.get("a") ?? "") ?? AREAS[0]!;
+  const areas = useAreas();
+  const first = catalogArea(params.get("a") ?? "") ?? areas[0]!;
   const [a, setA] = useState(first.slug);
-  const [b, setB] = useState(findArea(params.get("b") ?? "")?.slug ?? AREAS.find((x) => x.slug !== first.slug)!.slug);
-  const selected = [findArea(a)!, findArea(b)!];
+  const [b, setB] = useState(catalogArea(params.get("b") ?? "")?.slug ?? areas.find((x) => x.slug !== first.slug)!.slug);
+  const selected = [catalogArea(a)!, catalogArea(b)!];
   const rows: [string, (x: Area) => string][] = [
     ["تناسب", (x) => FIT[x.fit].label],
     ["قیمت هر متر", priceRange],
@@ -146,7 +147,7 @@ export function CompareView() {
             <Field key={label} label={label}>
               {(a11y) => (
                 <Select {...a11y} value={value} onChange={(e) => set(e.target.value)}>
-                  {AREAS.map((x) => (
+                  {areas.map((x) => (
                     <option key={x.slug} value={x.slug} disabled={x.slug === other}>
                       {x.name}
                     </option>
@@ -197,6 +198,7 @@ export function CompareView() {
 }
 
 function ScenarioBody() {
+  const areas = useAreas();
   const profile = useUserStore((s) => s.profile) ?? DEMO_PROFILE;
   const nonCash = profile.gold + profile.currency;
   const [convertible, setConvertible] = useState(Math.min(profile.convertible, nonCash));
@@ -242,7 +244,7 @@ function ScenarioBody() {
         </p>
         <p className="text-xs text-muted">{diff === 0 ? "بدون تغییر نسبت به وضعیت فعلی" : `${money(Math.abs(diff))} ${diff > 0 ? "بیشتر" : "کمتر"} از وضعیت فعلی`}</p>
       </Card>
-      {AREAS.map((area) => (
+      {areas.map((area) => (
         <ListRow key={area.slug} icon={MapPin} title={area.name} subtitle={sizeRange(next.power, area)} href={routes.area(area.slug)} />
       ))}
       <Notice>تحلیل «اگر / آنگاه» است؛ سود یا رشد قیمت تضمین نمی‌شود.</Notice>
@@ -264,8 +266,9 @@ export function ScenarioView() {
 
 export function SavedView() {
   const hydrated = useHydrated();
+  const areas = useAreas();
   const saved = useLibraryStore((s) => s.savedAreas);
-  const items = AREAS.filter((a) => saved.includes(a.slug));
+  const items = areas.filter((a) => saved.includes(a.slug));
   return (
     <Page title="مناطق ذخیره‌شده" back={routes.profile}>
       {!hydrated ? (

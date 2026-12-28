@@ -81,7 +81,7 @@ export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
         <Mic size={19} aria-hidden />
       </button>
       <label className="flex-1">
-        <span className="sr-only">پیام به ملک‌آرا</span>
+        <span className="sr-only">پیام به vahidi ai</span>
         <textarea
           ref={ref}
           rows={1}
@@ -97,11 +97,11 @@ export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
         />
       </label>
       {streaming ? (
-        <button type="button" onClick={onStop} aria-label="توقف پاسخ" className="grid size-11 shrink-0 place-items-center rounded-control bg-primary text-white">
+        <button type="button" onClick={onStop} aria-label="توقف پاسخ" className="grid size-11 shrink-0 place-items-center rounded-control bg-primary text-primary-ink">
           <Square size={16} fill="currentColor" aria-hidden />
         </button>
       ) : (
-        <button type="submit" aria-label="ارسال" disabled={!value.trim()} className="grid size-11 shrink-0 place-items-center rounded-control bg-primary text-white disabled:opacity-40">
+        <button type="submit" aria-label="ارسال" disabled={!value.trim()} className="grid size-11 shrink-0 place-items-center rounded-control bg-primary text-primary-ink disabled:opacity-40">
           <ArrowUp size={19} aria-hidden />
         </button>
       )}

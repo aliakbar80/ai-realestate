@@ -17,7 +17,7 @@ export interface Section {
 const to = routes.adminSection;
 
 /*
- * The 16 frames of Figma «ملک‌آرا · مسیر عملیات», in navigation order.
+ * The 16 frames of Figma «vahidi ai · مسیر عملیات», in navigation order.
  * All numbers and records are sample data.
  */
 export const SECTIONS: Section[] = [

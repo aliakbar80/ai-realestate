@@ -15,7 +15,7 @@ import { useAsync } from "@/hooks/use-async";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { copyText } from "@/lib/clipboard";
 import { faNumber, toman } from "@/lib/format";
-import { findCourse } from "@/mocks/courses";
+import { catalogCourse } from "@/stores/catalog-store";
 import { commerceService, recommendationService } from "@/services";
 import { useLibraryStore } from "@/stores/library-store";
 import { useUiStore } from "@/stores/ui-store";
@@ -163,7 +163,7 @@ export function CheckoutView() {
   const router = useAppRouter();
   const hydrated = useHydrated();
   const slug = useLibraryStore((s) => s.cart);
-  const course = slug ? findCourse(slug) : undefined;
+  const course = slug ? catalogCourse(slug) : undefined;
   const [state, setState] = useState<"idle" | "paying" | "paid" | "error">("idle");
 
   const pay = async () => {
@@ -251,7 +251,7 @@ export function MyCoursesView() {
   const hydrated = useHydrated();
   const orders = useLibraryStore((s) => s.orders);
   const courses = [...new Set(orders.flatMap((o) => (o.courseSlug && o.status === "paid" ? [o.courseSlug] : [])))]
-    .map(findCourse)
+    .map(catalogCourse)
     .filter((c): c is Course => Boolean(c));
   return (
     <Page title="دوره‌های من" back={routes.courses}>
