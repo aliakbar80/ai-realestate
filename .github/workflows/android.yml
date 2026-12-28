@@ -57,6 +57,7 @@ jobs:
           AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
           "$AAPT" dump badging app/build/outputs/apk/debug/app-debug.apk > /tmp/badging.txt
           grep -q "package: name='ai.vahidi.app'" /tmp/badging.txt
+          grep -q "application-label:'vahidi ai'" /tmp/badging.txt
           grep -q "uses-permission: name='android.permission.INTERNET'" /tmp/badging.txt
           grep -q "uses-permission: name='android.permission.RECORD_AUDIO'" /tmp/badging.txt
           grep -E "^package:" /tmp/badging.txt
