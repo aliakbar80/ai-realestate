@@ -29,7 +29,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "flex min-h-11 items-center gap-2 rounded-lg px-[9px] text-xs whitespace-nowrap lg:min-h-6",
-                      active ? "bg-[#342663] font-bold text-[#f6f2ff]" : "text-[#d0d7ea] hover:bg-white/10",
+                      active ? "bg-[#1b2e66] font-bold text-[#ffd54a]" : "text-[#d0d7ea] hover:bg-white/10",
                     )}
                   >
                     <span className="flex-1">{section.nav}</span>
