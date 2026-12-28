@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The brand yellow and the navy that sits on it. -->
+    <color name="colorPrimary">#FFC501</color>
+    <color name="colorPrimaryDark">#1B2E66</color>
+    <color name="colorAccent">#FFC501</color>
+</resources>

@@ -1,6 +1,6 @@
-# اپلیکیشن اندروید ملک‌آرا
+# اپلیکیشن اندروید vahidi ai
 
-همان سایت، داخل یک اپ نصب‌شدنی: `https://ai-realestate-psi.vercel.app` تمام‌صفحه باز می‌شود،
+همان سایت، داخل یک اپ نصب‌شدنی (نام اپ همیشه `vahidi ai`، پکیج `ai.vahidi.app`): `https://ai-realestate-psi.vercel.app` تمام‌صفحه باز می‌شود،
 بدون نوار آدرس و بدون دکمه‌های مرورگر. چیزی از برنامه در این پوشه تکرار نشده؛ هر تغییری که روی سایت
 منتشر شود، بدون نصب دوباره در اپ هم دیده می‌شود.
 
@@ -41,7 +41,7 @@ cd android && ./gradlew assembleDebug
 | میکروفون | `AndroidManifest.xml` (`RECORD_AUDIO`) + `BridgeWebChromeClient` کپاسیتور | صفحهٔ گفتگوی صوتی با `getUserMedia` ضبط می‌کند و اجازهٔ اندروید را می‌گیرد |
 | پخش خودکار پاسخ | `MainActivity` → `setMediaPlaybackRequiresUserGesture(false)` | پاسخ صوتی باید بدون یک لمس دیگر پخش شود |
 | دکمهٔ برگشت | `MainActivity` → `onBackPressed` | اول در تاریخچهٔ سایت برمی‌گردد، بعد اپ را می‌بندد |
-| آیکون و اسپلش | `scripts/icons.sh` (از `src/app/icon.svg`) | همان نشان سایت، در همهٔ اندازه‌ها |
+| آیکون و اسپلش | `scripts/icons.sh` (از `src/app/icon.svg`) | نشان زرد/سرمه‌ای سایت، در همهٔ اندازه‌ها |
 
 ## نکته‌ها
 

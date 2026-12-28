@@ -1,6 +1,6 @@
 {
-  "appId": "ir.melkara.app",
-  "appName": "ملک‌آرا",
+  "appId": "ai.vahidi.app",
+  "appName": "vahidi ai",
   "webDir": "www",
   "server": {
     "url": "https://ai-realestate-psi.vercel.app",
@@ -8,7 +8,7 @@
     "cleartext": false
   },
   "android": {
-    "backgroundColor": "#151835",
+    "backgroundColor": "#f5f6fa",
     "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false

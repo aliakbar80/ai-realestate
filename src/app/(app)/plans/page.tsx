@@ -3,7 +3,7 @@ import { PlansView } from "@/features/account/library-views";
 
 export const metadata: Metadata = {
   title: "طرح و اعتبار",
-  description: "طرح‌های ملک‌آرا",
+  description: "طرح‌های vahidi ai",
 };
 
 export default function Page() {

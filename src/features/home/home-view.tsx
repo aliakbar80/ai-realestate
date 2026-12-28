@@ -46,10 +46,10 @@ export function HomeView() {
           className="orb-card animate-rise flex min-h-[175px] items-center justify-between gap-2 overflow-hidden rounded-hero px-4 py-4 text-fg transition hover:brightness-110 sm:min-h-[220px] sm:px-8"
         >
           <span className="flex w-[172px] flex-col gap-1.5 sm:w-72">
-            <span className="text-[11px] font-bold text-teal-text">گفتگوی صوتی</span>
+            <span className="text-[11px] font-bold text-primary">گفتگوی صوتی</span>
             <span className="text-xl font-extrabold leading-8 sm:text-2xl">با من حرف بزن</span>
             <span className="text-xs leading-6 text-muted">سرمایه و سؤال‌هایت را راحت بگو.</span>
-            <span className="mt-1 inline-flex min-h-11 w-fit items-center gap-2 rounded-control bg-primary px-4 text-sm font-bold text-white">
+            <span className="mt-1 inline-flex min-h-11 w-fit items-center gap-2 rounded-control bg-primary px-4 text-sm font-bold text-primary-ink">
               <Mic size={17} aria-hidden /> شروع گفتگو
             </span>
           </span>

@@ -35,7 +35,7 @@ const motionByMood: Record<OrbMood, { core: string; spin: string; ripple: boolea
   disconnected: { core: "none", spin: "none", ripple: false },
 };
 
-/** ملک‌آرا's avatar. Decorative — the current state is always announced in text next to it. */
+/** vahidi ai's avatar. Decorative — the current state is always announced in text next to it. */
 export function Orb({ mood = "idle", level = 0, className }: { mood?: OrbMood; level?: number; className?: string }) {
   const motion = motionByMood[mood];
   const dimmed = mood === "muted" || mood === "disconnected";

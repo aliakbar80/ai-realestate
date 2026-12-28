@@ -44,7 +44,7 @@ export function LoginView() {
 
   return (
     <Page title="ورود" back={routes.home}>
-      <Intro title="به ملک‌آرا خوش آمدی" description="با شماره موبایل یا تلگرام وارد شو." />
+      <Intro title="به vahidi ai خوش آمدی" description="با شماره موبایل یا تلگرام وارد شو." />
       <form noValidate onSubmit={submit} className="space-y-3">
         <Field label="شماره موبایل" error={errors.phone?.message}>
           {(a11y) => <Input {...a11y} {...register("phone")} inputMode="tel" autoComplete="tel" dir="ltr" placeholder="09120000000" />}

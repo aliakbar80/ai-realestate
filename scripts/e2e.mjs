@@ -116,7 +116,7 @@ for (const viewport of Object.keys(VIEWPORTS)) {
 await test("home composer starts a chat; Shift+Enter adds a line, Enter sends, reply streams", async (page, context) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await go(page, "/");
-  const box = page.getByLabel("پیام به ملک‌آرا");
+  const box = page.getByLabel("پیام به vahidi ai");
   await box.fill("۵ میلیارد سرمایه دارم");
   await box.press("Shift+Enter");
   await box.pressSequentially("بخشی طلاست");
@@ -137,7 +137,7 @@ await test("home composer starts a chat; Shift+Enter adds a line, Enter sends, r
 await test("chat error → retry, stop generating, new chat, history search and delete", async (page) => {
   await go(page, "/chat");
   await see(page, "گفتگوی تازه");
-  const box = page.getByLabel("پیام به ملک‌آرا");
+  const box = page.getByLabel("پیام به vahidi ai");
   await box.fill("خطا");
   await box.press("Enter");
   await button(page, "تلاش دوباره").click();
@@ -464,7 +464,7 @@ await test("desktop sidebar navigates; unknown route shows 404", async (page) =>
 
 await test("free chat stops at the limit, plan purchase returns to the same conversation", async (page) => {
   await go(page, "/chat");
-  const box = page.getByLabel("پیام به ملک‌آرا");
+  const box = page.getByLabel("پیام به vahidi ai");
   for (let i = 0; i < 5; i += 1) {
     await box.fill(`محله ${i}`);
     await box.press("Enter");
@@ -489,7 +489,7 @@ await test("free chat stops at the limit, plan purchase returns to the same conv
 
 await test("action cards open inside the chat: intake, areas, course purchase", async (page) => {
   await go(page, "/chat");
-  const box = page.getByLabel("پیام به ملک‌آرا");
+  const box = page.getByLabel("پیام به vahidi ai");
   const panel = page.getByTestId("chat-panel");
   const ask = async (text) => {
     await box.fill(text);
@@ -537,7 +537,7 @@ await test("action cards open inside the chat: intake, areas, course purchase", 
 
 await test("assistant tools: typed numbers, capabilities, loan, checklist", async (page) => {
   await go(page, "/chat");
-  const box = page.getByLabel("پیام به ملک‌آرا");
+  const box = page.getByLabel("پیام به vahidi ai");
   const done = async () => {
     await button(page, "توقف پاسخ").waitFor();
     await button(page, "توقف پاسخ").waitFor({ state: "detached" });
@@ -675,8 +675,8 @@ await test("admin: separate shell; settings change the chat", async (page) => {
   await button(page, "ذخیره معرفی دوره").click();
   await see(page, "ذخیره شد");
   await go(page, "/chat");
-  await page.getByLabel("پیام به ملک‌آرا").fill("بودجه من");
-  await page.getByLabel("پیام به ملک‌آرا").press("Enter");
+  await page.getByLabel("پیام به vahidi ai").fill("بودجه من");
+  await page.getByLabel("پیام به vahidi ai").press("Enter");
   await see(page, "دورهٔ آزمایشی ادمین");
   assert.equal(await page.getByRole("link", { name: "خرید در سایت دوره" }).getAttribute("href"), "https://example.com/x");
   await see(page, "سهمیه رایگان تمام شد");

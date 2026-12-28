@@ -27,6 +27,6 @@ export const POST = endpoint(async (request: Request) => {
     await switchSession(owner.id);
     return json({ user: { name: owner.name, phone: owner.phone, signedIn: true } });
   }
-  const upgraded = user.kind === "guest" ? await attachPhone(user.id, phone, "کاربر ملک‌آرا") : user;
+  const upgraded = user.kind === "guest" ? await attachPhone(user.id, phone, "کاربر vahidi ai") : user;
   return json({ user: { name: upgraded.name, phone: upgraded.phone, signedIn: true } });
 });

@@ -84,7 +84,7 @@ export function ChatView() {
 
   return (
     <Page
-      title="گفتگو با ملک‌آرا"
+      title="گفتگو با vahidi ai"
       actions={
         <>
           <HeaderButton label="گفتگوی تازه" icon={SquarePen} onClick={newChat} />

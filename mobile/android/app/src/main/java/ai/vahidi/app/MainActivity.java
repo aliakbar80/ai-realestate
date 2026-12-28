@@ -1,4 +1,4 @@
-package ir.melkara.app;
+package ai.vahidi.app;
 
 import android.os.Bundle;
 import android.webkit.WebView;
