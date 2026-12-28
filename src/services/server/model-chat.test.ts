@@ -1,12 +1,11 @@
 import type OpenAI from "openai";
 import { describe, expect, it } from "vitest";
 import type { ChatEvent } from "../types";
-import { toolDefinitions } from "@/features/assistant/tools";
 import { modelReply } from "./model-chat";
 
 /** A client that answers with the given stream chunks, one list per request. */
 function fakeClient(...turns: object[][]) {
-  const requests: { messages: { role: string; content?: string | null }[] }[] = [];
+  const requests: { messages: { role: string; content?: string | null }[]; tools?: { function: { name: string } }[] }[] = [];
   const create = async (body: (typeof requests)[number]) => {
     requests.push(structuredClone(body));
     const deltas = turns[requests.length - 1] ?? [];
@@ -23,55 +22,65 @@ const collect = async (events: AsyncIterable<ChatEvent>) => {
   return all;
 };
 
-const ask = (text: string) => ({ text, history: [], context: { profile: null } });
+const FACTS = JSON.stringify({ profile: { cash: 3_000_000_000 }, areas: [{ slug: "salsabil", pricePerMeterMin: 78_000_000 }] });
+
+const ask = (text: string) => ({ text, history: [] as never[], facts: FACTS, profileKey: "key" });
+
+const cards = (value: unknown) => [{ tool_calls: [{ index: 0, function: { name: "show_cards", arguments: JSON.stringify(value) } }] }];
+
+const power = { kind: "power", totalAssets: 5_000_000_000, reserved: 500_000_000, loan: 0, power: 4_000_000_000, basis: "profile" };
 
 describe("model reply", () => {
-  it("runs the chosen tool in the app and hands the result back to the model", async () => {
-    const { client, requests } = fakeClient(
-      [
-        { reasoning_content: "secret thoughts" },
-        { tool_calls: [{ index: 0, id: "a", function: { name: "loan_calculator", arguments: '{"amount":120000000,' } }] },
-        { tool_calls: [{ index: 0, function: { arguments: '"annualPercent":0,"months":12}' } }] },
-      ],
-      [{ content: "تحلیل" }],
-    );
-    const events = await collect(modelReply(client, ["m"], ask("قسط وام")));
+  it("draws the numbers the model computed, after the words, without changing them", async () => {
+    const { client } = fakeClient([{ content: "قدرت خریدت را حساب کردم: " }, { content: "۴ میلیارد." }, ...cards({ blocks: [power], suggestions: ["محله‌ها؟"] })]);
+    const events = await collect(modelReply(client, ["m"], ask("قدرت خرید من چقدر است؟")));
+    expect(events.map((e) => e.type)).toEqual(["delta", "delta", "block", "done"]);
     const block = events.find((e) => e.type === "block");
-    expect(block?.type === "block" && block.block.kind === "loan" && block.block.monthly).toBe(10_000_000);
-    expect(requests[1]!.messages.at(-1)).toMatchObject({ role: "tool" });
-    expect(JSON.stringify(events)).not.toContain("secret");
-    expect(events.at(-1)?.type).toBe("done");
+    expect(block?.type === "block" && block.block).toMatchObject({ ...power, profileKey: "key" });
+    expect(events.at(-1)).toMatchObject({ type: "done", suggestions: ["محله‌ها؟"] });
   });
 
-  it("answers directly without a tool, and survives a bad tool call", async () => {
-    const plain = fakeClient([{ content: "سلام" }]);
-    expect((await collect(modelReply(plain.client, ["m"], ask("سلام")))).map((e) => e.type)).toEqual(["delta", "done"]);
-    const bad = fakeClient([{ tool_calls: [{ index: 0, id: "x", function: { name: "nope", arguments: "{" } }] }], [{ content: "باشه" }]);
-    const events = await collect(modelReply(bad.client, ["m"], ask("سلام")));
-    expect(events.some((e) => e.type === "block")).toBe(false);
-    expect(bad.requests[1]!.messages.at(-1)?.content).toContain("error");
+  it("drops a card it cannot check instead of drawing it", async () => {
+    const { client } = fakeClient([
+      { content: "نتیجه:" },
+      ...cards({ blocks: [{ kind: "power", power: "خیلی زیاد" }, { kind: "nope" }, power] }),
+    ]);
+    const events = await collect(modelReply(client, ["m"], ask("قدرت خرید")));
+    const blocks = events.filter((e) => e.type === "block");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]?.type === "block" && blocks[0].block.kind).toBe("power");
+  });
+
+  it("treats silence as a failure, so the retry button appears", async () => {
+    const { client } = fakeClient([]);
+    await expect(collect(modelReply(client, ["m"], ask("سلام")))).rejects.toThrow(/nothing/);
+  });
+
+  it("offers only the drawing tool, and tells the model to do the maths itself", async () => {
+    const { client, requests } = fakeClient([{ content: "سلام" }]);
+    await collect(modelReply(client, ["m"], ask("سلام")));
+    const body = requests[0] as unknown as { tools: { function: { name: string } }[]; tool_choice: string; messages: { content: string }[] };
+    expect(body.tools.map((t) => t.function.name)).toEqual(["show_cards"]);
+    expect(body.tool_choice).toBe("auto");
+    expect(body.messages[0]!.content).toContain("خودت حساب کن");
+    expect(body.messages[0]!.content).toContain("pricePerMeterMin");
   });
 
   it("tells the model that a voice answer is heard, not read", async () => {
-    const { client, requests } = fakeClient([{ content: "سلام" }]);
-    await collect(modelReply(client, ["m"], { ...ask("قدرت خرید من چقدر است"), voice: true }));
-    const sent = requests[0] as unknown as { messages: { role: string; content: string }[] };
-    expect(sent.messages[0]!.content).toContain("شنیده می‌شود");
+    const heard = fakeClient([{ content: "سلام" }]);
+    await collect(modelReply(heard.client, ["m"], { ...ask("قدرت خرید"), voice: true }));
+    expect((heard.requests[0] as unknown as { messages: { content: string }[] }).messages[0]!.content).toContain("شنیده می‌شود");
 
     const typed = fakeClient([{ content: "سلام" }]);
-    await collect(modelReply(typed.client, ["m"], ask("قدرت خرید من چقدر است")));
+    await collect(modelReply(typed.client, ["m"], ask("قدرت خرید")));
     expect((typed.requests[0] as unknown as { messages: { content: string }[] }).messages[0]!.content).not.toContain("شنیده می‌شود");
   });
 
-  it("leaves the tool choice to the model, with every tool on offer", async () => {
-    const { client, requests } = fakeClient([{ content: "سلام" }]);
-    await collect(modelReply(client, ["m"], ask("سلام")));
-    const body = requests[0] as unknown as { tools: { function: { name: string } }[]; tool_choice: string; messages: { role: string; content: string }[] };
-    const all = toolDefinitions();
-    expect(body.tools.map((t) => t.function.name)).toEqual(all.map((t) => t.function.name));
-    expect(all.length).toBeGreaterThan(20);
-    expect(body.tool_choice).toBe("auto");
-    expect(body.messages[0]!.content).toContain("خودت تصمیم بگیر");
+  it("asks a saved profile to be calculated, without spending tokens on a choice", async () => {
+    const { client, requests } = fakeClient([{ content: "حساب کردم" }]);
+    await collect(modelReply(client, ["m"], { ...ask(""), event: "profile-saved" }));
+    const sent = requests[0] as unknown as { messages: { role: string; content: string }[] };
+    expect(sent.messages.at(-1)?.content).toContain("پروفایل");
   });
 
   it("sends gpt-6 the parameters it accepts, and falls back when it is refused", async () => {
