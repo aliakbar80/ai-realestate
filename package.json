@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node scripts/e2e.mjs",
+    "stub": "node scripts/model-stub.mjs",
     "test:api": "node scripts/api-smoke.mjs"
   },
   "engines": {

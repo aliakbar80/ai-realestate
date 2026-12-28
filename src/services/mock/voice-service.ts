@@ -1,16 +1,15 @@
-import { money } from "@/lib/format";
-import { calculateBuyingPower } from "@/features/finance/buying-power";
-import { DEMO_PROFILE } from "@/mocks/seed";
 import type { FinancialProfile } from "@/types";
 import type { VoiceEvent, VoiceService, VoiceSession } from "../types";
 
-function script(profile: FinancialProfile | null) {
-  const p = profile ?? DEMO_PROFILE;
-  const power = calculateBuyingPower(p);
+/**
+ * A scripted sample of the voice states only — it never answers with numbers of
+ * its own. Real answers come from the model, and the app does not calculate them.
+ */
+function script() {
   return [
     {
       user: "۵ میلیارد دارم؛ ۳ میلیارد نقد و ۲ میلیارد طلا",
-      assistant: `با تبدیل بخشی از دارایی و نگه‌داشتن ${money(p.reserve)} ذخیره، حدود ${money(power.power)} توان خرید داری.`,
+      assistant: "این نمونه فقط برای دیدن حالت‌های گفتار است؛ برای شنیدن پاسخ واقعی، صفحهٔ گفتگوی صوتی را با میکروفون شروع کن.",
     },
     {
       user: "کدام محله‌ها را بررسی کنم؟",
@@ -28,7 +27,7 @@ export class MockVoiceService implements VoiceService {
   constructor(private readonly speed = 1) {}
 
   connect(profile: FinancialProfile | null, onEvent: (event: VoiceEvent) => void): VoiceSession {
-    const turns = script(profile);
+    const turns = script();
     let turn = 0;
     let muted = false;
     let paused = false;
