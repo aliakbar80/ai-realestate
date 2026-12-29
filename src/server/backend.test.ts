@@ -1,8 +1,9 @@
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { configureDriver, databaseInfo, getDriver, resetDb, run, transaction } from "./db";
+import { configureDriver, databaseInfo, getDriver, one, resetDb, run, transaction } from "./db";
 import { createPgMemDriver } from "./drivers/pgmem";
 import { createSqliteDriver } from "./drivers/sqlite";
 import { SCHEMA_VERSION } from "./schema";
@@ -391,6 +392,38 @@ describe("the database choice", () => {
     expect(driver.kind).toBe("sqlite");
     expect((await databaseInfo()).fallback).toBeTruthy();
     delete process.env.DATABASE_PATH;
+  });
+
+  it("runs in memory when the disk is read-only, so a serverless host still answers", async () => {
+    // Vercel mounts the code read-only and a file database fails with EROFS there.
+    if (process.getuid?.() === 0) return; // root may write into the read-only directory
+    await resetDb();
+    const directory = mkdtempSync(join(tmpdir(), "read-only-"));
+    chmodSync(directory, 0o555);
+    try {
+      process.env.DATABASE_PATH = join(directory, ".data", "melkara.db");
+      const info = await databaseInfo();
+      expect(info.engine).toBe("sqlite");
+      expect(info.memory).toBe(true);
+      expect(info.path).toBeNull();
+      // The catalogue is seeded in memory too, which is what the chat reads.
+      const areas = await one<{ n: number }>("SELECT count(*) AS n FROM catalog WHERE kind = 'area'");
+      expect(Number(areas?.n)).toBeGreaterThan(0);
+    } finally {
+      chmodSync(directory, 0o755);
+      rmSync(directory, { recursive: true, force: true });
+      delete process.env.DATABASE_PATH;
+    }
+  });
+
+  it("takes an explicit switch for an in-memory database", async () => {
+    await resetDb();
+    delete process.env.DATABASE_PATH;
+    process.env.DATABASE_MEMORY = "on";
+    const driver = await getDriver();
+    expect(driver.kind).toBe("sqlite");
+    expect((await databaseInfo()).memory).toBe(true);
+    delete process.env.DATABASE_MEMORY;
   });
 
   it("refuses to run on a broken PostgreSQL instead of silently losing data", async () => {

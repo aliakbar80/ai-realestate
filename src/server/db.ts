@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { AREAS } from "@/mocks/areas";
 import { COURSES } from "@/mocks/courses";
 import { MARKET_RATES } from "@/mocks/market";
@@ -14,6 +15,22 @@ export function databasePath() {
   return process.env.DATABASE_PATH ?? join(process.cwd(), ".data", "melkara.db");
 }
 
+/**
+ * Where the local database can actually live. Serverless hosts (Vercel, Lambda)
+ * mount the code read-only, so a file cannot be created there: the local driver
+ * then runs in memory instead of failing every request with EROFS.
+ */
+function localTarget(): { file: string; memory: boolean } {
+  const file = databasePath();
+  if (file === ":memory:" || process.env.DATABASE_MEMORY === "on") return { file: ":memory:", memory: true };
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    return { file, memory: false };
+  } catch {
+    return { file: ":memory:", memory: true };
+  }
+}
+
 export function databaseUrl() {
   const url = process.env.DATABASE_URL?.trim();
   return url ? url : null;
@@ -24,11 +41,13 @@ interface DbState {
   driver: Driver | null;
   /** Set when PostgreSQL was configured but the server could not be reached. */
   fallback: string | null;
+  /** True when the local driver had to run in memory because the disk is read-only. */
+  memory: boolean;
 }
 
 /** One connection per process, kept on `globalThis`: Next bundles server code per route. */
 const globalState = globalThis as unknown as { __melkaraDb?: DbState };
-const state = (globalState.__melkaraDb ??= { ready: null, driver: null, fallback: null });
+const state = (globalState.__melkaraDb ??= { ready: null, driver: null, fallback: null, memory: false });
 
 export function getDriver(): Promise<Driver> {
   state.ready ??= start();
@@ -56,7 +75,15 @@ async function start(): Promise<Driver> {
       state.fallback = reason;
     }
   }
-  const driver = await prepare(createSqliteDriver(databasePath()));
+  const local = localTarget();
+  state.memory = local.memory;
+  if (local.memory) {
+    console.warn(
+      "[db] فایل‌سیستم قابل نوشتن نیست (مثل Vercel)؛ پایگاه‌داده در حافظهٔ همین نمونه بالا می‌آید. " +
+        "چت کار می‌کند ولی تاریخچه در هر نمونهٔ تازه پاک می‌شود؛ برای ماندگاری DATABASE_URL را تنظیم کن.",
+    );
+  }
+  const driver = await prepare(createSqliteDriver(local.file));
   state.driver = driver;
   return driver;
 }
@@ -138,7 +165,12 @@ export type { Row };
 export async function databaseInfo() {
   try {
     const driver = await getDriver();
-    return { engine: driver.kind, fallback: state.fallback, path: driver.kind === "sqlite" ? databasePath() : null };
+    return {
+      engine: driver.kind,
+      fallback: state.fallback,
+      path: driver.kind === "sqlite" && !state.memory ? databasePath() : null,
+      memory: state.memory,
+    };
   } catch (error) {
     return { engine: "unavailable" as const, fallback: null, path: null, error: error instanceof Error ? error.message : String(error) };
   }
@@ -156,4 +188,5 @@ export async function resetDb() {
   state.driver = null;
   state.ready = null;
   state.fallback = null;
+  state.memory = false;
 }
