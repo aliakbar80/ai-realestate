@@ -51,6 +51,36 @@ describe("model reply", () => {
     expect(blocks[0]?.type === "block" && blocks[0].block.kind).toBe("power");
   });
 
+  it("turns brackets the model writes into cards, and never shows the JSON", async () => {
+    const inline = `اول عددها را روشن کنیم.\n\n[[کارت‌های نشان‌داده‌شده: [${JSON.stringify({ kind: "result", title: "از هدف تا برنامه", headline: "قدم اول", rows: [{ label: "اطلاعات لازم", value: "بودجه" }], note: "تضمینی نیست.", say: "بودجه‌ات را بگو." })}]]] بعد قدم بعدی.`;
+    const { client } = fakeClient([{ content: inline.slice(0, 60) }, { content: inline.slice(60) }]);
+    const events = await collect(modelReply(client, ["m"], ask("برنامه")));
+    const text = events.flatMap((e) => (e.type === "delta" ? [e.text] : [])).join("");
+    expect(text).not.toContain("[[");
+    expect(text).not.toContain("kind");
+    expect(text).toContain("بعد قدم بعدی.");
+    const block = events.find((e) => e.type === "block");
+    expect(block?.type === "block" && block.block).toMatchObject({ kind: "result", title: "از هدف تا برنامه" });
+    expect(events.at(-1)?.type).toBe("done");
+  });
+
+  it("does not send the earlier cards back to the model as JSON", async () => {
+    const { client, requests } = fakeClient([{ content: "باشه" }]);
+    await collect(
+      modelReply(client, ["m"], {
+        ...ask("و بعد؟"),
+        history: [
+          { role: "user", content: "قدرت خرید" },
+          { role: "assistant", content: "۴ میلیارد تومان است." },
+        ],
+      }),
+    );
+    const sent = JSON.stringify((requests[0] as unknown as { messages: unknown[] }).messages);
+    expect(sent).toContain("۴ میلیارد تومان است.");
+    expect(sent).not.toContain("[[");
+    expect(sent).not.toContain('"kind"');
+  });
+
   it("treats silence as a failure, so the retry button appears", async () => {
     const { client } = fakeClient([]);
     await expect(collect(modelReply(client, ["m"], ask("سلام")))).rejects.toThrow(/nothing/);

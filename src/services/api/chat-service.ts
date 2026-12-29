@@ -1,15 +1,15 @@
 import type { ChatMessage } from "@/types";
 import type { ChatEvent, ChatRequest, ChatService } from "../types";
 
-/** What the model is told about earlier turns: the words plus a short form of the results it drew. */
+/**
+ * What the model is told about earlier turns: only the words of both sides. The
+ * cards are its own results and are not replayed as JSON — a model that sees a
+ * bracket format starts writing brackets into its replies.
+ */
 function asHistory(history: ChatMessage[], current: string) {
   const earlier = history.at(-1)?.role === "user" && history.at(-1)?.text === current ? history.slice(0, -1) : history;
   return earlier
-    .map((m) => {
-      const results = m.parts?.flatMap((p) => (p.type === "block" ? [p.block] : [])) ?? [];
-      const note = results.length ? `\n[کارت‌های نشان‌داده‌شده: ${JSON.stringify(results).slice(0, 700)}]` : "";
-      return { role: m.role, content: (m.text.slice(0, 1500) + note).trim() };
-    })
+    .map((m) => ({ role: m.role, content: m.text.slice(0, 1200).trim() }))
     .filter((m) => m.content)
     .slice(-8);
 }
