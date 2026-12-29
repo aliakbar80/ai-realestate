@@ -6,6 +6,8 @@
 import type OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { SHOW_CARDS, readCards } from "@/features/assistant/cards";
+import type { ChatBlock } from "@/types";
+import { cardText } from "./card-text";
 import type { ChatEvent } from "../types";
 
 export interface ModelRequest {
@@ -27,7 +29,8 @@ const SYSTEM = `تو «vahidi ai»، مشاور خرید و اجارهٔ ملک 
 - پیش از هر نتیجه یک جملهٔ کوتاه بگو که چه چیزی را حساب کردی؛ بعد نتیجه را با فراخوانی show_cards بکش. متن، همیشه پیش از کارت‌ها می‌آید.
 - در show_cards فقط مقدارهایی را بفرست که خودت حساب کرده‌ای؛ شکل هر کارت را دقیق پر کن (kind و فیلدها). حداکثر سه کارت.
 - جدول یا کارت را در متن تکرار نکن؛ فقط تحلیل کوتاه، دلیل و یک قدم بعدی.
-- متن ساده بنویس، بدون Markdown.
+- متن ساده بنویس، بدون Markdown و بدون ایموجی.
+- در متن پاسخ هیچ JSON، آکولاد، براکت، نام فیلد یا برچسب کارت ننویس؛ کارت فقط از راه show_cards می‌آید.
 - سود یا رشد قیمت را تضمین نکن. داده‌های محله و نرخ‌ها نمونه‌اند؛ اگر مهم بود بگو.
 - فقط دربارهٔ ملک، پول خرید و موضوعات مرتبط کمک کن.`;
 
@@ -80,6 +83,8 @@ export async function* modelReply(client: OpenAI, models: string[], request: Mod
 
   const stream = await open(0);
   const calls: { name: string; args: string }[] = [];
+  /** Cards the model wrote into its words (instead of calling the tool) are caught here. */
+  const inline = cardText();
   let content = "";
   let thinking = false;
 
@@ -96,25 +101,37 @@ export async function* modelReply(client: OpenAI, models: string[], request: Mod
       call.args += part.function?.arguments ?? "";
     }
     if (delta?.content) {
-      const text = content ? delta.content : delta.content.trimStart();
-      content += text;
-      if (text) yield { type: "delta" as const, text };
+      const safe = inline.push(content ? delta.content : delta.content.trimStart());
+      if (safe) {
+        content += safe;
+        yield { type: "delta" as const, text: safe };
+      }
     }
+  }
+
+  // Whatever was still held back at the end of the stream belongs to the reply too.
+  const tail = inline.finish();
+  if (tail.text) {
+    content += tail.text;
+    yield { type: "delta" as const, text: tail.text };
   }
 
   // Cards come after the words, whatever order the model wrote them in.
   const shown: ChatEvent[] = [];
-  let action: { title: string; description?: string; href: string } | undefined;
-  let suggestions: string[] | undefined;
+  const seen = new Set<string>();
+  const add = (block: ChatBlock) => {
+    const key = JSON.stringify(block);
+    if (seen.has(key)) return;
+    seen.add(key);
+    shown.push({ type: "block", block: block.kind === "power" ? { ...block, profileKey: request.profileKey } : block });
+  };
+  for (const block of tail.blocks) add(block);
+  let action: { title: string; description?: string; href: string } | undefined = tail.action;
+  let suggestions: string[] | undefined = tail.suggestions;
   for (const call of calls) {
     if (call.name !== "show_cards") continue;
     const cards = readCards(parseArgs(call.args));
-    for (const block of cards.blocks) {
-      shown.push({
-        type: "block",
-        block: block.kind === "power" ? { ...block, profileKey: request.profileKey } : block,
-      });
-    }
+    for (const block of cards.blocks) add(block);
     action = cards.action ?? action;
     suggestions = cards.suggestions ?? suggestions;
   }

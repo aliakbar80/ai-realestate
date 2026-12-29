@@ -567,6 +567,19 @@ await test("assistant tools: typed numbers, capabilities, loan, checklist", asyn
   await page.getByLabel("سند و نام مالک").check();
 });
 
+await test("a card the model writes inside its own words becomes a real card", async (page) => {
+  // Some models put the JSON in the text instead of calling the tool; the brackets must never show.
+  await go(page, "/chat");
+  const box = page.getByLabel("پیام به vahidi ai");
+  await box.fill("برنامه خرید");
+  await box.press("Enter");
+  await see(page, "از هدف تا برنامه");
+  await see(page, "بعد با هم متراژ ممکن را حساب می‌کنیم.");
+  assert.equal(await page.getByText("[[کارت").count(), 0);
+  assert.equal(await page.getByText("kind").count(), 0);
+  await page.screenshot({ path: `${SHOTS}/chat-inline-card.png` });
+});
+
 await test("speak in the chat: words are transcribed, the reply is written and read aloud", async (page) => {
   // Headless Chromium has no real recognition or Persian voice, so both are stand-ins.
   await page.addInitScript(() => {
