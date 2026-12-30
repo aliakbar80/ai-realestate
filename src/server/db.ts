@@ -102,6 +102,11 @@ async function migrateTo4(driver: Driver) {
   await driver.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_bale_id ON users(bale_id)");
 }
 
+/** Adds the encrypted env-override table to a version-6 database. */
+async function migrateTo7(driver: Driver) {
+  await driver.exec("CREATE TABLE IF NOT EXISTS env_overrides (key TEXT PRIMARY KEY, value_enc TEXT NOT NULL, updated_at TEXT NOT NULL)");
+}
+
 /** Adds the audit + chat log tables to a version-5 database. */
 async function migrateTo6(driver: Driver) {
   await driver.exec(
@@ -128,7 +133,7 @@ async function migrateTo5(driver: Driver) {
 }
 
 /** Each step upgrades an old database by one version. */
-const MIGRATIONS: Record<string, (driver: Driver) => Promise<void>> = { "2": migrateTo3, "3": migrateTo4, "4": migrateTo5, "5": migrateTo6 };
+const MIGRATIONS: Record<string, (driver: Driver) => Promise<void>> = { "2": migrateTo3, "3": migrateTo4, "4": migrateTo5, "5": migrateTo6, "6": migrateTo7 };
 
 /** Schema, version check and the reference rows every install starts with. */
 async function prepare(driver: Driver): Promise<Driver> {

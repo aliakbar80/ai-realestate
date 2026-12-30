@@ -8,6 +8,8 @@ import { ChatbotForm, ChatLimitForm, CoursePromoForm, GuardrailsForm } from "./s
 import { KnowledgeManager } from "./knowledge-manager";
 import { AdminPlayground } from "./admin-playground";
 import { AdminLogs } from "./admin-logs";
+import { EnvManager } from "./env-manager";
+import { ModelManager } from "./model-manager";
 import { Panel, PanelTitle } from "./ui";
 
 const FORMS: Record<string, () => React.ReactNode> = {
@@ -18,6 +20,8 @@ const FORMS: Record<string, () => React.ReactNode> = {
   knowledge: KnowledgeManager,
   playground: AdminPlayground,
   "ai-logs": AdminLogs,
+  env: EnvManager,
+  models: ModelManager,
 };
 
 export function AdminPage({ slug }: { slug: string }) {

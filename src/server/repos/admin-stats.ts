@@ -4,6 +4,7 @@
  * When a table is empty the metric is 0, which is the truth.
  */
 import { all, one } from "../db";
+import { resolveConfig } from "../env-config";
 
 export interface AdminStats {
   users: number;
@@ -55,9 +56,10 @@ export async function getAdminStats(): Promise<AdminStats> {
   };
 }
 
-/** AI route configuration — names only, never the key. */
-export function getAdminAiInfo() {
-  const base = process.env.AI_BASE_URL || "https://api.gapgpt.ir/v1";
+/** AI route configuration — names only, never the key. Read through the panel-effective config. */
+export async function getAdminAiInfo() {
+  const cfg = Object.fromEntries((await resolveConfig()).map((entry) => [entry.def.key, entry.value]));
+  const base = cfg.AI_BASE_URL || "https://api.gapgpt.ir/v1";
   let host = base;
   try {
     host = new URL(base).host;
@@ -65,10 +67,10 @@ export function getAdminAiInfo() {
     /* keep the raw string if it is not a URL */
   }
   return {
-    model: process.env.AI_MODEL || "gpt-6-luna",
-    fallbackModel: process.env.AI_FALLBACK_MODEL || "gapgpt/deepseek-v4.1-flash",
+    model: cfg.AI_MODEL || "gpt-6-luna",
+    fallbackModel: cfg.AI_FALLBACK_MODEL || "gapgpt/deepseek-v4.1-flash",
     baseURLHost: host,
-    keyConfigured: Boolean(process.env.AI_API_KEY),
+    keyConfigured: Boolean(cfg.AI_API_KEY),
   };
 }
 

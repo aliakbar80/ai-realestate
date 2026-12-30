@@ -122,6 +122,22 @@ function stream(res, { content, cards }) {
 }
 
 const server = http.createServer((req, res) => {
+  // The one GET the app uses: the account's model list (OpenAI-compatible /models).
+  if (req.method === "GET" && req.url.endsWith("/models")) {
+    return res.writeHead(200, { "Content-Type": "application/json" }).end(
+      JSON.stringify({
+        object: "list",
+        data: [
+          { id: "gpt-6-luna", object: "model" },
+          { id: "gapgpt/deepseek-v4.1-flash", object: "model" },
+          { id: "gapgpt/whisper-1", object: "model" },
+          { id: "gapgpt/glm-4-flash", object: "model" },
+          { id: "gemini-3.8-flash-tts", object: "model" },
+          { id: "gpt-4o-mini-tts", object: "model" },
+        ],
+      }),
+    );
+  }
   if (req.method !== "POST") return res.writeHead(405).end();
   let raw = "";
   req.on("data", (chunk) => (raw += chunk));

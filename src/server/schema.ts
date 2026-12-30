@@ -3,7 +3,7 @@
  * version whenever a column changes: an old database refuses to open instead of
  * half-working.
  */
-export const SCHEMA_VERSION = "6";
+export const SCHEMA_VERSION = "7";
 
 export const TABLES = [
   "users",
@@ -25,6 +25,7 @@ export const TABLES = [
   "knowledge_docs",
   "admin_audit",
   "chat_logs",
+  "env_overrides",
   "catalog",
   "meta",
 ] as const;
@@ -182,6 +183,12 @@ CREATE TABLE IF NOT EXISTS reports (
 CREATE TABLE IF NOT EXISTS admin_settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS env_overrides (
+  key        TEXT PRIMARY KEY,
+  value_enc  TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS admin_audit (
