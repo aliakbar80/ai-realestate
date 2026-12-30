@@ -137,8 +137,12 @@ export function createSpeaker(messageId: string, options?: { onStart?: () => voi
 
   let heard = false;
   const say = (raw: string) => {
-    // Markdown signs would be read out loud.
-    const sentence = raw.replace(/[*#_`|]/g, " ").trim();
+    // Markdown signs and link URLs would be read out loud.
+    const sentence = raw
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[*#_`|>]/g, " ")
+      .replace(/^\s*-\s+/gm, " ")
+      .trim();
     if (!sentence) return;
     started = true;
     const voice = deviceVoice();

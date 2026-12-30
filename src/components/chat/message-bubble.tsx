@@ -5,6 +5,7 @@ import { ReplyBlock } from "./reply-blocks";
 import { Check, Copy, Mic, RotateCcw, Square, Volume2 } from "lucide-react";
 import { useState } from "react";
 import { PromoCard } from "@/components/chat/promo-card";
+import { ReplyText } from "./reply-text";
 import { ListRow } from "@/components/ui/list-row";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
@@ -53,8 +54,8 @@ export function MessageBubble({ message, onRetry, onOpen, onAsk }: Props) {
 
   const parts: MessagePart[] = message.parts ?? (message.text ? [{ type: "text", text: message.text }] : []);
   const bubble = cn(
-    "max-w-[88%] rounded-control px-[18px] py-[13px] text-[15px] leading-7 break-words whitespace-pre-wrap",
-    isUser ? "bg-primary-soft font-bold" : "w-fit border border-line bg-surface",
+    "max-w-[88%] rounded-control px-[18px] py-[13px] text-[15px] leading-7 break-words",
+    isUser ? "whitespace-pre-wrap bg-primary-soft font-bold" : "w-fit border border-line bg-surface",
   );
 
   return (
@@ -65,7 +66,7 @@ export function MessageBubble({ message, onRetry, onOpen, onAsk }: Props) {
           <ReplyBlock key={index} block={part.block} onOpen={onOpen} onAsk={onAsk} />
         ) : (
           <div key={index} className={bubble}>
-            <span dir="auto">{part.text}</span>
+            {isUser ? <span dir="auto">{part.text}</span> : <ReplyText text={part.text} />}
           </div>
         ),
       )}

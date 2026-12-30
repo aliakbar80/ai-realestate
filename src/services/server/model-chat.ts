@@ -28,14 +28,43 @@ const SYSTEM = `تو «vahidi ai»، مشاور خرید و اجارهٔ ملک 
 - فقط از اعدادی که در داده‌های همراه درخواست هست استفاده کن (پروفایل کاربر، قیمت هر متر محله‌ها، نرخ‌ها، طرح‌ها و دوره‌ها). عدد از خودت نساز؛ اگر داده‌ای نیست، بگو نمی‌دانی.
 - پیش از هر نتیجه یک جملهٔ کوتاه بگو که چه چیزی را حساب کردی؛ بعد نتیجه را با فراخوانی show_cards بکش. متن، همیشه پیش از کارت‌ها می‌آید.
 - در show_cards فقط مقدارهایی را بفرست که خودت حساب کرده‌ای؛ شکل هر کارت را دقیق پر کن (kind و فیلدها). حداکثر سه کارت.
-- جدول یا کارت را در متن تکرار نکن؛ فقط تحلیل کوتاه، دلیل و یک قدم بعدی.
-- متن ساده بنویس، بدون Markdown و بدون ایموجی.
+- متن را با Markdown بنویس (تأکید با **، فهرست با «-» و در صورت نیاز عنوان کوتاه)؛ ایموجی نگذار و هیچ HTML ننویس. همین Markdown روی صفحه نمایش داده می‌شود.
+- کارت‌ها و عددهایشان را در متن تکرار نکن؛ فقط تحلیل کوتاه، دلیل و یک قدم بعدی.
+- پیشنهادهای بعدی در suggestions همیشه سؤال‌های کوتاه فارسی باشند که کاربر احتمالاً بعدش می‌پرسد؛ هرگز نام مدل، توکن یا متن لاتین نگذار.
 - در متن پاسخ هیچ JSON، آکولاد، براکت، نام فیلد یا برچسب کارت ننویس؛ کارت فقط از راه show_cards می‌آید.
 - سود یا رشد قیمت را تضمین نکن. داده‌های محله و نرخ‌ها نمونه‌اند؛ اگر مهم بود بگو.
 - فقط دربارهٔ ملک، پول خرید و موضوعات مرتبط کمک کن.`;
 
 /** Read aloud, so nothing may be left to a card the listener can't see. */
-const VOICE = `\n- این پاسخ شنیده می‌شود، نه خوانده: عددهای مهم و نتیجهٔ محاسبه را داخل جمله بگو، به کارت ارجاع نده و جمله‌ها کوتاه باشند.`;
+const VOICE = `\n- این پاسخ شنیده می‌شود، نه خوانده: عددهای مهم و نتیجهٔ محاسبه را داخل جمله بگو، به کارت ارجاع نده، Markdown نگذار و جمله‌ها کوتاه باشند.`;
+
+/**
+ * Weak models echo themselves into the suggestion chips — a chip that reads
+ * "glm-4-flash". A suggestion the user can tap has to be a question they might
+ * ask, so it must contain Persian letters and no model token; anything else is dropped.
+ */
+const MODEL_TOKEN = /glm|gpt|deepseek|gemini|whisper|llama|qwen|claude|sonnet|opus|flash|mini|turbo|codex|instruct/i;
+// Persian transliterations of the same names, with ZWNJ/space/dots removed.
+const MODEL_TOKEN_SQUASHED = /گپجیپیتی|جیپیتی|دیپسیک|کلاود|لاما|جمینی/u;
+const PERSIAN_LETTER = /[\u0600-\u06FF]/;
+const squash = (s: string) => s.toLowerCase().replace(/[\u200B\u200C\s_\-.]/gu, "");
+
+export function cleanSuggestions(items: string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items ?? []) {
+    // ZWNJ (U+200C) and ZWJ are part of Persian spelling; other format chars are not.
+    const text = String(raw).replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, (ch) => (ch === "\u200C" || ch === "\u200D" ? ch : "")).replace(/\s+/g, " ").trim();
+    if (!text || text.length > 80) continue;
+    if (!PERSIAN_LETTER.test(text)) continue;
+    if (MODEL_TOKEN.test(text) || MODEL_TOKEN_SQUASHED.test(squash(text))) continue;
+    if (seen.has(text)) continue;
+    seen.add(text);
+    out.push(text);
+    if (out.length === 4) break;
+  }
+  return out;
+}
 
 /** GPT-5/6 refuse `max_tokens`, and take tools on this endpoint only with reasoning off. */
 const tuning = (model: string) =>
@@ -142,5 +171,6 @@ export async function* modelReply(client: OpenAI, models: string[], request: Mod
     throw new Error("model returned nothing");
   }
 
-  yield { type: "done", actions: action ? [action] : undefined, suggestions: suggestions?.length ? suggestions : ["چه کارهایی بلدی؟"] };
+  const chips = cleanSuggestions(suggestions);
+  yield { type: "done", actions: action ? [action] : undefined, suggestions: chips.length ? chips : ["چه کارهایی بلدی؟"] };
 }

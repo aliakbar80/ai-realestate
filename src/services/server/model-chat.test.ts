@@ -2,6 +2,7 @@ import type OpenAI from "openai";
 import { describe, expect, it } from "vitest";
 import type { ChatEvent } from "../types";
 import { modelReply } from "./model-chat";
+import { cleanSuggestions } from "./model-chat";
 
 /** A client that answers with the given stream chunks, one list per request. */
 function fakeClient(...turns: object[][]) {
@@ -104,6 +105,17 @@ describe("model reply", () => {
     const typed = fakeClient([{ content: "سلام" }]);
     await collect(modelReply(typed.client, ["m"], ask("قدرت خرید")));
     expect((typed.requests[0] as unknown as { messages: { content: string }[] }).messages[0]!.content).not.toContain("شنیده می‌شود");
+  });
+
+  it("drops suggestions that are a model name, and keeps the Persian questions", async () => {
+    expect(cleanSuggestions(["glm-4-flash", "  گپ‌جی‌پی‌تی ", "دیپ‌سیک", "Which areas fit my budget?", "محله‌ها؟", "محله‌ها؟", "کدام محله به بودجه‌ام می‌خورد؟"])).toEqual(["محله‌ها؟", "کدام محله به بودجه‌ام می‌خورد؟"]);
+    expect(cleanSuggestions(["glm-4-flash", "gapgpt/deepseek-v4.1-flash", "GPT-4o"])).toEqual([]);
+    expect(cleanSuggestions(undefined)).toEqual([]);
+
+    // A weak model that echoes itself still leaves the user a usable chip.
+    const { client } = fakeClient([{ content: "جواب" }, ...cards({ blocks: [power], suggestions: ["glm-4-flash"] })]);
+    const events = await collect(modelReply(client, ["m"], ask("قدرت خرید")));
+    expect(events.at(-1)).toMatchObject({ type: "done", suggestions: ["چه کارهایی بلدی؟"] });
   });
 
   it("asks a saved profile to be calculated, without spending tokens on a choice", async () => {
