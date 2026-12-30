@@ -63,6 +63,61 @@ export const ENV_KEYS: EnvKeyDef[] = [
 
 const BY_KEY = new Map(ENV_KEYS.map((def) => [def.key, def]));
 
+export type MasterKeySource = "env" | "db";
+export interface MasterKeyState {
+  key: Buffer;
+  source: MasterKeySource;
+}
+
+/** Reads the database-stored key without creating it. Null when absent or undecodable. */
+async function readDbMasterKey(): Promise<Buffer | null> {
+  try {
+    const rows = await all<{ value: string }>("SELECT value FROM meta WHERE key = 'panel_master_key'", []);
+    const raw = rows[0]?.value;
+    if (!raw) return null;
+    const buf = Buffer.from(raw, "base64");
+    return buf.length === 32 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read-or-create the database-stored key (one-time INSERT under an existing DB-wide config). */
+async function getDbMasterKey(): Promise<Buffer | null> {
+  const existing = await readDbMasterKey();
+  if (existing) return existing;
+  try {
+    const key = randomBytes(32);
+    // DO NOTHING: two concurrent first-writers race; the winner's row is authoritative.
+    await run("INSERT INTO meta (key, value) VALUES ('panel_master_key', ?) ON CONFLICT(key) DO NOTHING", [key.toString("base64")]);
+    return (await readDbMasterKey()) ?? null;
+  } catch {
+    return null; // no usable database — the caller reports "panel disabled" honestly
+  }
+}
+
+/**
+ * The key that encrypts panel overrides. Server-configured `CONFIG_MASTER_KEY`
+ * always wins; when it is absent, one is generated and kept inside the same
+ * database (`meta.panel_master_key`) so the panel works with zero extra setup.
+ * Honest trade-off, shown in the UI: anyone who can read the database can read
+ * those values — set CONFIG_MASTER_KEY on the server for real at-rest secrecy.
+ */
+export async function masterKeyState(): Promise<MasterKeyState | null> {
+  const raw = process.env.CONFIG_MASTER_KEY?.trim();
+  if (raw) {
+    if (/^[0-9a-fA-F]{64}$/.test(raw)) return { key: Buffer.from(raw, "hex"), source: "env" };
+    try {
+      const buf = Buffer.from(raw, "base64");
+      return buf.length === 32 ? { key: buf, source: "env" } : null;
+    } catch {
+      return null;
+    }
+  }
+  const key = await getDbMasterKey();
+  return key ? { key, source: "db" } : null;
+}
+
 /**
  * Master switch for the whole override layer, stored in `admin_settings`
  * (row "panelConfig", JSON `{ overridesEnabled: boolean }`). Default: on —
@@ -90,7 +145,7 @@ export async function setPanelConfigEnabled(enabled: boolean, actor: string) {
   return enabled;
 }
 
-/** The 32-byte master key, or null when not configured / not decodable. */
+/** Env-only master key check (kept for tools/tests; the app uses `masterKeyState`). */
 export function masterKey(): Buffer | null {
   const raw = process.env.CONFIG_MASTER_KEY?.trim();
   if (!raw) return null;
@@ -125,15 +180,27 @@ function decrypt(payload: string, key: Buffer): string {
 async function panelOverrides(): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (!(await panelConfigEnabled())) return out;
-  const key = masterKey();
-  if (!key) return out;
+  const state = await masterKeyState();
+  if (!state) return out;
+  // Rows written before CONFIG_MASTER_KEY was set were encrypted with the database-stored key:
+  // keep them readable by falling back to it (read-only; never create it here).
+  const alt = state.source === "env" ? await readDbMasterKey() : null;
   const rows = await all<{ key: string; value_enc: string }>("SELECT key, value_enc FROM env_overrides", []).catch(() => []);
   for (const row of rows) {
     if (!BY_KEY.has(row.key)) continue; // a key outside the allowlist is never honored
     try {
-      out.set(row.key, decrypt(row.value_enc, key));
-    } catch {
-      console.error(`[config] ردیف ${row.key} قابل رمزگشایی نیست؛ نادیده گرفته می‌شود (CONFIG_MASTER_KEY عوض شده؟)`);
+      out.set(row.key, decrypt(row.value_enc, state.key));
+    } catch (primaryError) {
+      if (alt) {
+        try {
+          out.set(row.key, decrypt(row.value_enc, alt));
+          continue;
+        } catch {
+          // fall through to the honest skip below
+        }
+      }
+      console.error(`[config] ردیف ${row.key} قابل رمزگشایی نیست؛ نادیده گرفته می‌شود (کلید رمزنگاری عوض شده؟)`);
+      void primaryError;
     }
   }
   return out;
@@ -186,7 +253,7 @@ export interface EnvListItem {
 export async function envList(): Promise<EnvListItem[]> {
   const resolved = await resolveConfig();
   const overriddenKeys = new Set(
-    masterKey()
+    (await masterKeyState())
       ? (await all<{ key: string }>("SELECT key FROM env_overrides", []).catch(() => [])).map((row) => row.key)
       : [],
   );
@@ -251,13 +318,13 @@ export function validateOverride(def: EnvKeyDef, raw: string): string | null {
 export async function setOverride(key: string, raw: string, actor: string) {
   const def = BY_KEY.get(key);
   if (!def) throw new HttpError(400, "این متغیر در پنل قابل تغییر نیست.");
-  const master = masterKey();
-  if (!master) throw new HttpError(400, "CONFIG_MASTER_KEY روی سرور تنظیم نشده؛ ابتدا آن را بگذار (مثلاً با openssl rand -hex 32).");
+  const state = await masterKeyState();
+  if (!state) throw new HttpError(400, "کلید رمزنگاری در دسترس نیست: نه CONFIG_MASTER_KEY روی سرور هست و نه پایگاه‌داده کار می‌کند. اول DATABASE_URL (یا CONFIG_MASTER_KEY) را بگذار.");
   const error = validateOverride(def, raw);
   if (error) throw new HttpError(400, error);
   await run(
     "INSERT INTO env_overrides (key, value_enc, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_enc = excluded.value_enc, updated_at = excluded.updated_at",
-    [key, encrypt(raw.trim(), master), new Date().toISOString()],
+    [key, encrypt(raw.trim(), state.key), new Date().toISOString()],
   );
   await logAdminAction(actor, "admin.config.set", { key });
 }

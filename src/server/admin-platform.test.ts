@@ -81,7 +81,7 @@ for (const target of TARGETS) {
   });
 }
 
-import { deleteOverride, ENV_KEYS, envList, masterKey, panelConfigEnabled, resolveConfig, setOverride, setPanelConfigEnabled, validateOverride } from "./env-config";
+import { deleteOverride, ENV_KEYS, envList, masterKey, masterKeyState, panelConfigEnabled, resolveConfig, setOverride, setPanelConfigEnabled, validateOverride } from "./env-config";
 
 describe("env-config validators", () => {
   const def = (key: string) => ENV_KEYS.find((entry) => entry.key === key)!;
@@ -134,11 +134,31 @@ for (const target of TARGETS) {
       }
     });
 
-    it("rejects keys outside the allowlist and enforces the master key", async () => {
+    it("rejects keys outside the allowlist", async () => {
       process.env.CONFIG_MASTER_KEY = "b".repeat(64);
-      await expect(setOverride("DATABASE_URL", "postgres://x", "tester")).rejects.toThrow();
+      try {
+        await expect(setOverride("DATABASE_URL", "postgres://x", "tester")).rejects.toThrow();
+      } finally {
+        delete process.env.CONFIG_MASTER_KEY;
+      }
+      // without the env key, the database-stored key takes over instead of throwing
+      await expect(setOverride("AI_MODEL", "gpt-zero-setup", "tester")).resolves.toBeUndefined();
+      await deleteOverride("AI_MODEL", "tester");
+    });
+
+    it("works with zero setup: a database-stored key is generated and reused when CONFIG_MASTER_KEY is unset", async () => {
       delete process.env.CONFIG_MASTER_KEY;
-      await expect(setOverride("AI_MODEL", "gpt-x", "tester")).rejects.toThrow(/CONFIG_MASTER_KEY/);
+      process.env.AI_MODEL = "env-dbkey-model";
+      try {
+        const state = await masterKeyState();
+        expect(state?.source).toBe("db");
+        await setOverride("AI_MODEL", "panel-dbkey-model", "tester");
+        expect((await resolveConfig()).find((entry) => entry.def.key === "AI_MODEL")?.value).toBe("panel-dbkey-model");
+        expect((await masterKeyState())?.source).toBe("db"); // persisted, not re-generated
+      } finally {
+        await deleteOverride("AI_MODEL", "tester");
+        delete process.env.AI_MODEL;
+      }
     });
 
     it("master switch: parked overrides are ignored but kept, then re-applied", async () => {

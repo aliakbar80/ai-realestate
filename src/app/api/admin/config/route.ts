@@ -2,7 +2,7 @@ import { z } from "zod";
 import { endpoint, json, readBody } from "@/server/http";
 import { requireAdmin } from "@/server/admin-guard";
 import { peekCurrentUserId } from "@/server/session";
-import { deleteOverride, envList, masterKey, panelConfigEnabled, setOverride, setPanelConfigEnabled } from "@/server/env-config";
+import { deleteOverride, envList, masterKeyState, panelConfigEnabled, setOverride, setPanelConfigEnabled } from "@/server/env-config";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,8 @@ const actor = async () => (await peekCurrentUserId()) ?? (process.env.ADMIN_TOKE
 /** The allowlisted environment keys — secrets arrive as booleans, never as strings. */
 export const GET = endpoint(async (request: Request) => {
   await requireAdmin(request);
-  return json({ masterKeyConfigured: Boolean(masterKey()), overridesEnabled: await panelConfigEnabled(), keys: await envList() });
+  const state = await masterKeyState();
+  return json({ masterKeyConfigured: Boolean(state), masterKeySource: state?.source ?? null, overridesEnabled: await panelConfigEnabled(), keys: await envList() });
 });
 
 export const PUT = endpoint(async (request: Request) => {
