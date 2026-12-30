@@ -118,8 +118,18 @@ export const codeSchema = z.string().trim().regex(/^\d{5}$/, "کد ۵ رقمی �
 
 export const adminSchema = z
   .object({
+    guardrails: z
+      .object({ promptInjectionBlock: z.boolean(), priceDisclaimer: z.boolean() })
+      .partial(),
     chatbot: z
-      .object({ active: z.boolean(), welcome: z.string().max(500), instruction: z.string().max(1000) })
+      .object({
+        active: z.boolean(),
+        welcome: z.string().max(500),
+        instruction: z.string().max(1000),
+        name: z.string().max(80),
+        expertise: z.string().max(200),
+        style: z.string().max(300),
+      })
       .partial(),
     limit: z.object({ freeMessages: z.number().int().min(0).max(1000), warnAt: z.number().int().min(0).max(1000) }).partial(),
     promo: z

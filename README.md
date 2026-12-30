@@ -90,7 +90,7 @@ src/
 | `GET/POST /api/orders` · `GET/POST /api/consults` · `PATCH /api/consults/[id]` · `GET/POST /api/tickets` | خرید و پشتیبانی |
 | `GET/POST /api/notifications` · `POST /api/notifications/read` | اعلان‌ها |
 | `GET/POST /api/reports` · `GET/PUT /api/plan` · `GET/POST /api/usage` | گزارش، اشتراک و شمارش پیام |
-| `GET/PUT /api/admin/settings` | تنظیمات مدیر (چت‌بات، سقف پیام، کارت دوره) |
+| `GET/PUT /api/admin/settings` · `GET /api/admin/stats` · `GET/POST/PATCH/DELETE /api/admin/knowledge` · `GET /api/admin/logs` | پنل مدیریت: تنظیمات دستیار/گاردریل/سقف/دوره، آمار زنده، دانش‌نامهٔ RAG و گزارش اجرای AI |
 | `GET /api/areas` · `GET /api/areas/[slug]` · `GET /api/courses` · `GET /api/courses/[slug]` · `GET /api/market` · `GET /api/plans` | محتوا |
 | `POST /api/chat` · `POST /api/speech` · `POST /api/transcribe` · `GET /api/voice` | مدل و صدا (به کلید AI نیاز دارند و بی‌کلید هم پاسخ نمونه می‌دهند) |
 
@@ -177,10 +177,10 @@ DATABASE_PATH=/var/lib/melkara/app.db   # پیش‌فرض: .data/melkara.db
 
 - پرداخت، مشاوره، تلگرام و نرخ‌های بازار شبیه‌سازی‌اند؛ درگاه پرداخت واقعی وصل نیست.
 - ویدیوهای دوره در سایت پخش نمی‌شوند؛ فقط لایسنس اسپات‌پلیر داده می‌شود.
-- پنل مدیریت در `/admin` از روی ۱۶ فریم «مسیر عملیات» Figma ساخته شده و بیشتر اعدادش نمونه‌اند. سه بخش
-  «کنترل چت‌بات»، «سقف چت و اشتراک» و «معرفی دوره در چت» روی سرور ذخیره می‌شوند و روی همهٔ کاربران اثر دارند.
-- `/admin` خودش ورود ندارد؛ با `ADMIN_TOKEN` می‌شود نوشتن تنظیمات را بست، ولی برای محیط واقعی یک لایهٔ
-  احراز هویت مدیر هم لازم است.
+- پنل مدیریت در `/admin` بازطراحی شده (گیم‌بورد RTL تیره + داشبورد زنده): آمار همه از کوئری واقعی روی پایگاه داده می‌آید.
+  تنظیمات «دستیار هوشمند» (نام/تخصص/لحن/دستور)، گاردریل‌های سمت سرور، سقف چت و معرفی دوره واقعاً روی مسیر `/api/chat` اعمال می‌شوند؛
+  دانش‌نامه بازیابی کلیدواژه‌ای می‌کند (ادعای embedding نیست). چیزهایی که بک‌اند ندارند حذف شده‌اند، نه ساختگی مانده‌اند.
+  جزئیات و محدودیت‌ها در `docs/admin-platform.md`.
 - تعداد پیام‌ها روی سرور شمرده می‌شود (هر پیام یک ردیف در `usage`)، اما اعمال سقف در رابط کاربری است؛
   درخواست مستقیم به `/api/chat` با کلید AI همان سقف را نمی‌بیند. برای نسخهٔ واقعی باید در همان مسیر هم بررسی شود.
 - برای چند نمونهٔ هم‌زمان (serverless با چند instance) باید `DATABASE_URL` روی PostgreSQL تنظیم شود (نه فایل SQLite).

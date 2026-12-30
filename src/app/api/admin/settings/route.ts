@@ -1,23 +1,21 @@
-import { HttpError, endpoint, json, readBody } from "@/server/http";
+import { endpoint, json, readBody } from "@/server/http";
 import { getAdminSettings, saveAdminSettings } from "@/server/repos/admin";
 import { adminSchema } from "@/server/schemas";
+import { requireAdmin } from "@/server/admin-guard";
+import { peekCurrentUserId } from "@/server/session";
 
 export const dynamic = "force-dynamic";
 
-/** Open in the demo; set `ADMIN_TOKEN` and every call must carry it as a bearer token. */
-function guard(request: Request) {
-  const token = process.env.ADMIN_TOKEN;
-  if (!token) return;
-  if (request.headers.get("authorization") !== `Bearer ${token}`) throw new HttpError(401, "برای این کار دسترسی مدیر لازم است.");
-}
+const guard = (request: Request) => requireAdmin(request);
 
 export const GET = endpoint(async (request: Request) => {
-  guard(request);
+  await guard(request);
   return json(await getAdminSettings());
 });
 
 export const PUT = endpoint(async (request: Request) => {
-  guard(request);
+  await guard(request);
   const patch = await readBody(request, adminSchema);
-  return json(await saveAdminSettings(patch));
+  const actor = (await peekCurrentUserId()) ?? (process.env.ADMIN_TOKEN ? "token" : "demo/local");
+  return json(await saveAdminSettings(patch, actor));
 });

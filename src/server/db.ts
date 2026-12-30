@@ -102,8 +102,33 @@ async function migrateTo4(driver: Driver) {
   await driver.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_bale_id ON users(bale_id)");
 }
 
+/** Adds the audit + chat log tables to a version-5 database. */
+async function migrateTo6(driver: Driver) {
+  await driver.exec(
+    "CREATE TABLE IF NOT EXISTS admin_audit (" +
+      "id TEXT PRIMARY KEY, created_at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '{}')",
+  );
+  await driver.exec("CREATE INDEX IF NOT EXISTS admin_audit_by_time ON admin_audit(created_at DESC)");
+  await driver.exec(
+    "CREATE TABLE IF NOT EXISTS chat_logs (" +
+      "id TEXT PRIMARY KEY, created_at TEXT NOT NULL, outcome TEXT NOT NULL, model TEXT, fell_back INTEGER NOT NULL DEFAULT 0, " +
+      "chars_in INTEGER NOT NULL DEFAULT 0, chars_out INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER NOT NULL DEFAULT 0)",
+  );
+  await driver.exec("CREATE INDEX IF NOT EXISTS chat_logs_by_time ON chat_logs(created_at DESC)");
+}
+
+/** Adds the knowledge base table to a version-4 database. */
+async function migrateTo5(driver: Driver) {
+  await driver.exec(
+    "CREATE TABLE IF NOT EXISTS knowledge_docs (" +
+      "id TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '[]', " +
+      "status TEXT NOT NULL DEFAULT 'published', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  );
+  await driver.exec("CREATE INDEX IF NOT EXISTS knowledge_by_status ON knowledge_docs(status, updated_at)");
+}
+
 /** Each step upgrades an old database by one version. */
-const MIGRATIONS: Record<string, (driver: Driver) => Promise<void>> = { "2": migrateTo3, "3": migrateTo4 };
+const MIGRATIONS: Record<string, (driver: Driver) => Promise<void>> = { "2": migrateTo3, "3": migrateTo4, "4": migrateTo5, "5": migrateTo6 };
 
 /** Schema, version check and the reference rows every install starts with. */
 async function prepare(driver: Driver): Promise<Driver> {
