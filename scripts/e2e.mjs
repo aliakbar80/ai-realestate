@@ -18,7 +18,7 @@ const ROUTES = [
   "/market", "/consult", "/consult/status", "/courses", "/courses/first-smart-buy", "/courses/first-smart-buy/preview",
   "/checkout", "/checkout/success", "/my-courses", "/history", "/profile", "/profile/assets", "/settings", "/reports",
   "/plans", "/orders", "/support", "/saved", "/notifications", "/login", "/login/otp", "/login/telegram",
-  "/admin", ...["dashboard", "chatbot", "chat-limit", "guardrails", "knowledge", "course-promo", "playground", "ai-logs", "users", "orders", "tickets", "consults", "reports"].map((s) => `/admin/${s}`),
+  "/admin", ...["dashboard", "chatbot", "chat-limit", "guardrails", "knowledge", "course-promo", "models", "playground", "ai-logs", "users", "orders", "tickets", "consults", "reports", "env"].map((s) => `/admin/${s}`),
 ];
 const VIEWPORTS = { mobile: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
 
@@ -693,7 +693,7 @@ await test("admin: separate shell; settings change the chat", async (page) => {
   await go(page, "/admin");
   assert.equal(await page.getByRole("navigation", { name: "ناوبری اصلی" }).count(), 0);
   const nav = page.getByRole("navigation", { name: "ناوبری مدیریت" });
-  assert.equal(await nav.getByRole("link").count(), 13);
+  assert.equal(await nav.getByRole("link").count(), 15);
   await nav.getByRole("link", { name: "داشبورد" }).click();
   await page.waitForURL(/\/admin\/dashboard$/);
   await see(page, "داشبورد مدیریت vahidi ai");

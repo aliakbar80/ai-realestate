@@ -95,3 +95,38 @@ UI پنل همچنان هیچ مجوز «واقعی» را سمت کلاینت �
 `src/server/admin-platform.test.ts`، همین سند.
 تغییرکرده: `schema.ts` (v6), `db.ts` (migration 5,6), `defaults.ts`, `schemas.ts`, `repos/admin.ts`, `model-chat.ts`,
 `/api/chat`, `settings-forms.tsx`, `admin-shell.tsx`, `admin-page.tsx`, `sections.ts`, `use-admin-data.ts`, `scripts/e2e.mjs`, `README.md`, `.env.example`, `src/stores/admin-store.ts`.
+
+## الحاقیه — کنترل متغیرهای محیطی از پنل (`/admin/env`)
+
+امکان تنظیم/ویرایش/حذف رمزنگاری‌شدهٔ بخشی از متغیرهای محیطی از داشبورد اضافه شد.
+
+- **فقط کلیدهای مجاز** از این طریق قابل تغییرند (`src/server/env-config.ts`): `AI_API_KEY`، `AI_BASE_URL`، `AI_MODEL`، `AI_FALLBACK_MODEL`، `AI_STT_MODEL`، `TTS_PROVIDER`، `EDGE_TTS_VOICE`، `AI_TTS_MODEL`، `AI_TTS_VOICE`، `AI_TTS_FALLBACK_MODEL`، `AI_TTS_FALLBACK_VOICE`، `TTSMAKER_API_KEY`، `TTSMAKER_VOICE_ID`، `OTP_DEMO`، `TELEGRAM_BOT_TOKEN`، `TELEGRAM_AUTH_MAX_AGE`، `TELEGRAM_DEMO`، `BALE_BOT_TOKEN`، `BALE_AUTH_MAX_AGE`، `BALE_DEMO`.
+- **عمداً حذف**: `DATABASE_URL` و همهٔ `DATABASE_*` (محل اتصال را عوض می‌کنند؛ قطعی لحظه‌ای روی همه)، `ADMIN_TOKEN` و `ADMIN_USER_IDS` (همان قفل پنل‌اند)، `CONFIG_MASTER_KEY` (کلید رمزگشایی همین جدول)، `NODE_ENV` و متغیرهای پلتفرم. این‌ها فقط از Vercel/سرور تغییر می‌کنند.
+- **رمزنگاری**: AES-256-GCM با کلید ۳۲ بایتی از `CONFIG_MASTER_KEY` توسعه می‌یابد (hex 64 کاراکتری یا base64). بدون آن، پنل فقط حالت نمایشی است و PUT/DELETE با خطای صریح ۴۰۰ برمی‌گردد.
+- **هرگز در پاسخ API بر نمی‌گردد**: لیست `/api/admin/config` برای کلیدهای secret فقط `overridden`/`source` می‌دهد؛ مقادیر غیرمحرمانه هم فقط برای خوانایی پنل برمی‌گردند.
+- **بدون restart اعمال می‌شود**: هیچ‌جا تنظیمات env کش نمی‌شود؛ هر درخواست مقدار مؤثر را تازه resolve می‌کند (override پنل → وگرنه env → وگرنه unset). مسیرهای چت/صدا/transcribe/voice/code/telegram/bale همگی از همین منبع واحد می‌خوانند.
+- **audit**: هر set/delete با کلید (بدون مقدار) در `admin_audit` ثبت می‌شود.
+- **حذف override = بازگشت به env**: اگر متغیر محیطی متناظر تنظیم باشد، مقدار پنل حذف شود همان env مبنا می‌شود.
+- **محدودیت صادقانه**: روی Vercel فایل‌سیستم فقط‌خواندنی و دیتابیس (بدون `DATABASE_URL`) در حافظه است؛ مقادیر پنل در هر نمونه/redeploy از بین می‌روند. برای ماندگاری، `DATABASE_URL` تنظیم کن یا از env خود Vercel استفاده کن. رمزها در خود فایل SQLite محلی (که در git نیست) ذخیره می‌شوند؛ سرور production باید `CONFIG_MASTER_KEY` اختصاصی داشته باشد.
+- جدول تازه: `env_overrides` (migration v7). بازگشت: `DROP TABLE env_overrides;` و `UPDATE meta SET value='6' WHERE key='schema_version';`
+
+
+## الحاقیه ۲ — «مدیریت مدل» (`/admin/models`)
+
+صفحهٔ اختصاصی برای همهٔ مدل‌ها، گروه‌بندی‌شده: **متن (Chat)**، **گفتار به متن (STT)** و **متن به گفتار (TTS)**.
+- همان ذخیرهٔ رمزنگاری‌شدهٔ `/admin/env` را ویرایش می‌کند (PUT/DELETE `/api/admin/config`)، پس منبع واحد است.
+- **تست واقعی اتصال** (`POST /api/admin/models`):
+  - «تست مدل متن»: یک درخواست واقعی chat با مدل اصلی (با همان قاعدهٔ `gpt-[56]` → `max_completion_tokens`) و در صورت شکست با مدل جایگزین؛ به‌همراه تأخیر و خطای scrub‌شده (بدون افشای کلید).
+  - «تست صدا»: بسته به provider — edge: ساخت واقعی «سلام» با EdgeTTS؛ ttsmaker: فقط بررسی کلید + فهرست صداها (**بدون هزینه**؛ صریح نوشته می‌شود)؛ gapgpt: ساخت واقعی WAV از مسیر `/audio/speech`.
+  - «تست STT»: صادقانه می‌گوید تست خودکار بدون فایل صوتی ممکن نیست.
+- تست‌ها در `admin_audit` با `admin.config.test` ثبت می‌شوند؛ کلید هرگز لاگ/بازگردانده نمی‌شود.
+- e2e ناوبری به ۱۵ بخش رسید (اجرای مرورگری همچنان به‌دلیل نبود Chromium محلی ممکن نیست).
+
+## الحاقیه ۳ — «مرکز کنترل مدل‌ها» گرافیکی (`/admin/models`)
+
+صفحهٔ مدیریت مدل به تجربهٔ بصری تبدیل شد:
+- **هیرو وضعیت**: سه کارت بزرگ (متن/STT/TTS) با نقطهٔ زندهٔ سبز/کهربایی — فقط «پیکربندی شده یا نه»؛ ادعای سلامتِ تست‌نشده نیست.
+- **انتخاب provider صدا با کارت‌های قابل کلیک** (Edge رایگان / TTSMaker / گپ‌جی‌پی‌تی / خاموش) به‌همراه نشان «نیازمند کلید …»؛ انتخاب صدای فارسی Edge (Dilara زن / Farid مرد) با کارت‌های بزرگ.
+- **انتخاب مدل از فهرست واقعی حساب**: دکمهٔ «دریافت فهرست مدل‌ها» دقیقاً `GET {base}/models` با کلید پیکربندی‌شده را صدا می‌زند (در این محیط، test-double یعنی `scripts/model-stub.mjs` که برای کامل بودن سطح OpenAI یک `/v1/models` اضافه شد)؛ با جستجو و تب «مدل اصلی / جایگزین»، انتخاب هر مدل همان لحظه override رمزنگاری‌شده را می‌سازد.
+- تست‌ها با نوارهای تأخیر بصری (proportion bar) نمایش داده می‌شوند؛ شکست با رنگ قرمز و متن خطای scrub‌شده.
+- مقادیر پنهان (secret) همچنان غیرقابل برگشت از API هستند؛ تغییرات همان لحظه اعمال می‌شوند.

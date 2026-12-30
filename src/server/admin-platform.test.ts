@@ -75,8 +75,84 @@ for (const target of TARGETS) {
       await expect(logAdminAction("a", "b", { x: 1 })).resolves.toBeUndefined();
     });
 
-    it("the schema ships at version 6 with the new tables", () => {
-      expect(SCHEMA_VERSION).toBe("6");
+    it("the schema ships at version 7 with the new tables", () => {
+      expect(SCHEMA_VERSION).toBe("7");
+    });
+  });
+}
+
+import { deleteOverride, ENV_KEYS, envList, masterKey, resolveConfig, setOverride, validateOverride } from "./env-config";
+
+describe("env-config validators", () => {
+  const def = (key: string) => ENV_KEYS.find((entry) => entry.key === key)!;
+  it("accepts good values and rejects bad ones", () => {
+    expect(validateOverride(def("AI_BASE_URL"), "https://api.gapgpt.ir/v1")).toBeNull();
+    expect(validateOverride(def("AI_BASE_URL"), "http://localhost:4010/v1")).toBeNull();
+    expect(validateOverride(def("AI_BASE_URL"), "http://evil.example.com/v1")).not.toBeNull();
+    expect(validateOverride(def("AI_BASE_URL"), "https://user:pass@api.gapgpt.ir/v1")).not.toBeNull();
+    expect(validateOverride(def("AI_MODEL"), "gpt-6-luna")).toBeNull();
+    expect(validateOverride(def("AI_MODEL"), "xss <script>")).not.toBeNull();
+    expect(validateOverride(def("TTS_PROVIDER"), "edge")).toBeNull();
+    expect(validateOverride(def("TTS_PROVIDER"), "nope")).not.toBeNull();
+    expect(validateOverride(def("TELEGRAM_AUTH_MAX_AGE"), "86400")).toBeNull();
+    expect(validateOverride(def("TELEGRAM_AUTH_MAX_AGE"), "10")).not.toBeNull();
+    expect(validateOverride(def("AI_API_KEY"), "sk-test-key-12345")).toBeNull();
+    expect(validateOverride(def("AI_API_KEY"), "short")).not.toBeNull();
+  });
+  it("has no disallowed infrastructure keys in the allowlist", () => {
+    const keys = ENV_KEYS.map((entry) => entry.key);
+    for (const forbidden of ["DATABASE_URL", "DATABASE_SSL", "DATABASE_POOL", "DATABASE_CONNECT_TIMEOUT", "ADMIN_TOKEN", "ADMIN_USER_IDS", "CONFIG_MASTER_KEY"]) {
+      expect(keys).not.toContain(forbidden);
+    }
+  });
+});
+
+for (const target of TARGETS) {
+  describe(`${target.name}: env overrides`, () => {
+    beforeEach(async () => {
+      await resetDb();
+      await target.setup();
+    });
+    afterEach(async () => {
+      await resetDb();
+    });
+
+    it("round-trips a secret without ever exposing it in the list", async () => {
+      process.env.CONFIG_MASTER_KEY = "a".repeat(64);
+      try {
+        expect(masterKey()).not.toBeNull();
+        await setOverride("AI_API_KEY", "sk-test-secret-99999", "tester");
+        const resolved = await resolveConfig();
+        expect(resolved.find((entry) => entry.def.key === "AI_API_KEY")?.value).toBe("sk-test-secret-99999");
+        const list = await envList();
+        const item = list.find((entry) => entry.key === "AI_API_KEY")!;
+        expect(item.overridden).toBe(true);
+        expect(item.source).toBe("panel");
+        expect("value" in item).toBe(false); // secret never leaves the server
+      } finally {
+        delete process.env.CONFIG_MASTER_KEY;
+      }
+    });
+
+    it("rejects keys outside the allowlist and enforces the master key", async () => {
+      process.env.CONFIG_MASTER_KEY = "b".repeat(64);
+      await expect(setOverride("DATABASE_URL", "postgres://x", "tester")).rejects.toThrow();
+      delete process.env.CONFIG_MASTER_KEY;
+      await expect(setOverride("AI_MODEL", "gpt-x", "tester")).rejects.toThrow(/CONFIG_MASTER_KEY/);
+    });
+
+    it("delete falls back to the environment value", async () => {
+      process.env.CONFIG_MASTER_KEY = "c".repeat(64);
+      process.env.AI_MODEL = "env-model-1";
+      try {
+        await setOverride("AI_MODEL", "panel-model-2", "tester");
+        expect((await resolveConfig()).find((entry) => entry.def.key === "AI_MODEL")?.value).toBe("panel-model-2");
+        await deleteOverride("AI_MODEL", "tester");
+        expect((await resolveConfig()).find((entry) => entry.def.key === "AI_MODEL")?.value).toBe("env-model-1");
+      } finally {
+        delete process.env.CONFIG_MASTER_KEY;
+        delete process.env.AI_MODEL;
+      }
     });
   });
 }

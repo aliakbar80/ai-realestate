@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveConfig } from "@/server/env-config";
 
 const Body = z.object({ text: z.string().min(1).max(600) });
 
@@ -11,9 +12,11 @@ interface Attempt {
  * GapGPT speaks through the OpenAI-compatible `/audio/speech` route: Gemini TTS there takes a
  * voice name like «Charon», and `gpt-4o-mini-tts` works as a second try. Both read Persian text.
  */
-const attempts = (): Attempt[] => {
-  const main = { model: process.env.AI_TTS_MODEL || "gemini-3.8-flash-tts", voice: process.env.AI_TTS_VOICE || "Charon" };
-  const fallback = { model: process.env.AI_TTS_FALLBACK_MODEL || "gpt-4o-mini-tts", voice: process.env.AI_TTS_FALLBACK_VOICE || "alloy" };
+type Config = Record<string, string | undefined>;
+
+const attempts = (cfg: Config): Attempt[] => {
+  const main = { model: cfg.AI_TTS_MODEL || "gemini-3.8-flash-tts", voice: cfg.AI_TTS_VOICE || "Charon" };
+  const fallback = { model: cfg.AI_TTS_FALLBACK_MODEL || "gpt-4o-mini-tts", voice: cfg.AI_TTS_FALLBACK_VOICE || "alloy" };
   return fallback.model === main.model ? [main] : [main, fallback];
 };
 
@@ -31,10 +34,9 @@ function audioType(bytes: Uint8Array) {
 /* ---------- Edge TTS: Microsoft's free read-aloud voices, no key ---------- */
 
 /** Edge's Persian neural voices are free to use, but the service is unofficial and may change. */
-async function edgeClip(text: string, signal: AbortSignal) {
+async function edgeClip(text: string, signal: AbortSignal, voice: string) {
   const { EdgeTTS } = await import("@andresaya/edge-tts");
   const tts = new EdgeTTS({ timeout: 12_000 });
-  const voice = process.env.EDGE_TTS_VOICE || "fa-IR-DilaraNeural";
   const { audio } = await tts.generate(text, voice, { signal, timeout: 12_000 });
   const bytes = new Uint8Array(audio);
   if (!bytes.length) throw new Error("edge: empty audio");
@@ -44,7 +46,7 @@ async function edgeClip(text: string, signal: AbortSignal) {
 /* ---------- TTSMaker: strong Persian voices, but a Pro plan is required ---------- */
 
 const TTSMAKER = "https://api.ttsmaker.com/v2";
-let ttsmakerVoice: number | null = null;
+let ttsmakerVoiceCache: { forKey: string; voice: number } | null = null;
 
 interface TtsmakerOrder {
   error_code?: number;
@@ -58,21 +60,25 @@ interface TtsmakerOrder {
 const ttsmakerError = (data: TtsmakerOrder) => `ttsmaker ${data.error_summary || data.msg || data.error_code}`;
 
 /** The first Persian voice of the account, so only the key has to be set. */
-async function ttsmakerVoiceId(key: string) {
-  if (process.env.TTSMAKER_VOICE_ID) return Number(process.env.TTSMAKER_VOICE_ID);
-  if (ttsmakerVoice) return ttsmakerVoice;
+async function ttsmakerVoiceId(key: string, configured?: string) {
+  if (configured) {
+    const parsed = Number(configured);
+    if (!Number.isInteger(parsed) || parsed <= 0) throw new Error("ttsmaker: TTSMAKER_VOICE_ID is not a positive number");
+    return parsed;
+  }
+  if (ttsmakerVoiceCache?.forKey === key) return ttsmakerVoiceCache.voice;
   const response = await fetch(`${TTSMAKER}/get-voice-list?language=fa&api_key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(15_000) });
   const data = (await response.json()) as TtsmakerOrder;
   if (data.error_code !== 0) throw new Error(ttsmakerError(data));
   const voice = data.voices_detailed_list?.find((v) => (v.language ?? "fa") === "fa") ?? data.voices_detailed_list?.[0];
   if (!voice) throw new Error("ttsmaker: no Persian voice in the account");
-  ttsmakerVoice = voice.id;
+  ttsmakerVoiceCache = { forKey: key, voice: voice.id };
   return voice.id;
 }
 
 /** TTSMaker answers with a temporary file URL, so the audio is fetched here and streamed through. */
-async function ttsmakerClip(text: string, key: string, signal: AbortSignal) {
-  const voiceId = await ttsmakerVoiceId(key);
+async function ttsmakerClip(text: string, key: string, signal: AbortSignal, configuredVoiceId?: string) {
+  const voiceId = await ttsmakerVoiceId(key, configuredVoiceId);
   const order = await fetch(`${TTSMAKER}/create-tts-order`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -91,22 +97,24 @@ async function ttsmakerClip(text: string, key: string, signal: AbortSignal) {
 
 /** Persian text-to-speech for devices without a Persian voice. Paid per use. */
 export async function POST(request: Request) {
-  const apiKey = process.env.AI_API_KEY;
+  // Panel overrides (encrypted in the database) win over the environment, per key.
+  const cfg = Object.fromEntries((await resolveConfig()).map((entry) => [entry.def.key, entry.value]));
+  const apiKey = cfg.AI_API_KEY;
   // Edge speaks for free by default; another provider can be chosen on purpose.
-  const edge = (process.env.TTS_PROVIDER || "edge").toLowerCase() === "edge";
+  const edge = (cfg.TTS_PROVIDER || "edge").toLowerCase() === "edge";
   // Not an error for the browser: the reply just stays text.
-  if (!edge && !apiKey && !process.env.TTSMAKER_API_KEY) return new Response(null, { status: 204 });
+  if (!edge && !apiKey && !cfg.TTSMAKER_API_KEY) return new Response(null, { status: 204 });
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) return Response.json({ error: "invalid request" }, { status: 400 });
 
-  const base = (process.env.AI_BASE_URL || "https://api.gapgpt.ir/v1").replace(/\/$/, "");
+  const base = (cfg.AI_BASE_URL || "https://api.gapgpt.ir/v1").replace(/\/$/, "");
   const errors: string[] = [];
   const gapgptKey = apiKey;
 
   // The free voice first: Microsoft's Persian read-aloud voices need no key.
   if (edge) {
     try {
-      const bytes = await edgeClip(body.data.text, request.signal);
+      const bytes = await edgeClip(body.data.text, request.signal, cfg.EDGE_TTS_VOICE || "fa-IR-DilaraNeural");
       return new Response(bytes, { headers: { "Content-Type": audioType(bytes), "Cache-Control": "no-store" } });
     } catch (error) {
       if (request.signal.aborted) return new Response(null, { status: 499 });
@@ -116,10 +124,10 @@ export async function POST(request: Request) {
   }
 
   // TTSMaker next, when it is configured: its Persian voices are the most natural.
-  const ttsmakerKey = process.env.TTSMAKER_API_KEY;
+  const ttsmakerKey = cfg.TTSMAKER_API_KEY;
   if (ttsmakerKey) {
     try {
-      const bytes = await ttsmakerClip(body.data.text, ttsmakerKey, request.signal);
+      const bytes = await ttsmakerClip(body.data.text, ttsmakerKey, request.signal, cfg.TTSMAKER_VOICE_ID);
       return new Response(bytes, { headers: { "Content-Type": audioType(bytes), "Cache-Control": "no-store" } });
     } catch (error) {
       if (request.signal.aborted) return new Response(null, { status: 499 });
@@ -127,7 +135,7 @@ export async function POST(request: Request) {
       console.error("ttsmaker failed, trying the next voice:", errors.at(-1));
     }
   }
-  for (const attempt of gapgptKey ? attempts() : []) {
+  for (const attempt of gapgptKey ? attempts(cfg) : []) {
     try {
       const response = await fetch(`${base}/audio/speech`, {
         method: "POST",

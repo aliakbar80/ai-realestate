@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HttpError, endpoint, json, readBody } from "@/server/http";
 import { currentUser } from "@/server/session";
+import { resolveConfig } from "@/server/env-config";
 import { run } from "@/server/db";
 import { signInWithMessenger, messengerSessionResponse } from "@/server/messenger-auth";
 
@@ -17,17 +18,18 @@ const body = z.object({ initData: z.string().max(8192).optional() }).strict();
  */
 export const POST = endpoint(async (request: Request) => {
   const { initData } = await readBody(request, body).catch(() => ({ initData: undefined }) as { initData?: string });
-  const botToken = process.env.BALE_BOT_TOKEN?.trim();
+  const cfg = Object.fromEntries((await resolveConfig()).map((entry) => [entry.def.key, entry.value]));
+  const botToken = cfg.BALE_BOT_TOKEN?.trim();
 
   if (botToken) {
     if (!initData) throw new HttpError(400, "این نسخه داخل بله باز می‌شود؛ دادهٔ ورود بله یافت نشد.");
-    const maxAge = Number(process.env.BALE_AUTH_MAX_AGE ?? 24 * 60 * 60);
+    const maxAge = Number(cfg.BALE_AUTH_MAX_AGE ?? 24 * 60 * 60);
     const user = await signInWithMessenger("bale", botToken, initData, Number.isFinite(maxAge) && maxAge > 0 ? maxAge : undefined);
     return json({ user: messengerSessionResponse(user) });
   }
 
   // --- Explicit demo only; a real Bale deployment must set BALE_BOT_TOKEN. ---
-  if (process.env.BALE_DEMO === "on") {
+  if (cfg.BALE_DEMO === "on") {
     const user = await currentUser();
     await run("UPDATE users SET kind = 'phone', name = ? WHERE id = ? AND phone IS NULL", ["کاربر بله", user.id]);
     return json({ user: { name: "کاربر بله", phone: null, signedIn: true } });

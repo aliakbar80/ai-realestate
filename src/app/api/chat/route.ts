@@ -7,6 +7,7 @@ import { getAdminSettings } from "@/server/repos/admin";
 import { isPromptInjection, REFUSAL_TEXT } from "@/services/server/guards";
 import { searchKnowledge } from "@/server/repos/knowledge";
 import { logChatCall } from "@/server/repos/audit";
+import { resolveConfig } from "@/server/env-config";
 
 const money = z.number().min(0).max(1e15);
 const Body = z.object({
@@ -26,7 +27,9 @@ const Body = z.object({
 
 /** Streams the model's reply as one JSON event per line. The API key never leaves the server. */
 export async function POST(request: Request) {
-  const apiKey = process.env.AI_API_KEY;
+  // Panel overrides (encrypted in the database) win over the environment, per key.
+  const cfg = Object.fromEntries((await resolveConfig()).map((entry) => [entry.def.key, entry.value]));
+  const apiKey = cfg.AI_API_KEY;
   // No model means no numbers: the chat says the calculation was not possible and offers a retry.
   if (!apiKey) return new Response(`${JSON.stringify({ type: "error", reason: "not-configured" })}\n`, { headers: { "Content-Type": "application/x-ndjson" } });
   const body = Body.safeParse(await request.json().catch(() => null));
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
     .filter(Boolean)
     .join("\n");
 
-  const client = new OpenAI({ apiKey, baseURL: process.env.AI_BASE_URL || "https://api.gapgpt.ir/v1", timeout: 90_000, maxRetries: 0 });
+  const client = new OpenAI({ apiKey, baseURL: cfg.AI_BASE_URL || "https://api.gapgpt.ir/v1", timeout: 90_000, maxRetries: 0 });
   const { profile, ...rest } = body.data;
   const facts = await buildFacts(profile as FinancialProfile | null);
   const meta: { model?: string; fellBack?: boolean } = {};
@@ -62,7 +65,7 @@ export async function POST(request: Request) {
   let charsOut = 0;
   const events = modelReply(
     client,
-    [process.env.AI_MODEL || "gpt-6-luna", process.env.AI_FALLBACK_MODEL || "gapgpt/deepseek-v4.1-flash"],
+    [cfg.AI_MODEL || "gpt-6-luna", cfg.AI_FALLBACK_MODEL || "gapgpt/deepseek-v4.1-flash"],
     { ...rest, facts, profileKey: JSON.stringify(profile), systemExtra, onMeta: (m) => Object.assign(meta, m) },
     request.signal,
   );
