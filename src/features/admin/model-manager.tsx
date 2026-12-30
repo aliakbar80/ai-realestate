@@ -317,7 +317,7 @@ export function ModelManager() {
 
       {!masterKeyConfigured && (
         <p className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4 text-[11px] leading-6 text-amber-200/90">
-          ویرایش از پنل غیرفعال است؛ <code dir="ltr">CONFIG_MASTER_KEY</code> روی سرور تنظیم نشده. خواندن و «تست» کار می‌کند؛ برای تغییر باید آن را روی سرور بگذاری.
+          ویرایش ممکن نشد: نه <code dir="ltr">CONFIG_MASTER_KEY</code> روی سرور هست و نه پایگاه‌داده در دسترس است (برای ذخیره و رمزنگاری). اول <code dir="ltr">DATABASE_URL</code> یا <code dir="ltr">CONFIG_MASTER_KEY</code> را بگذار. خواندن و «تست» کار می‌کند.
         </p>
       )}
       {masterKeyConfigured && !overridesEnabled && (

@@ -22,6 +22,7 @@ interface EnvListItem {
 
 interface ConfigPayload {
   masterKeyConfigured: boolean;
+  masterKeySource: "env" | "db" | null;
   overridesEnabled: boolean;
   keys: EnvListItem[];
 }
@@ -39,7 +40,7 @@ const INFRA_KEYS: { key: string; label: string; reason: string }[] = [
   { key: "DATABASE_FALLBACK", label: "جایگزینی موقت SQLite به‌جای PostgreSQL", reason: "فقط موقع روشن‌شدن خوانده می‌شود." },
   { key: "ADMIN_TOKEN", label: "توکن دسترسی اسکریپتی به پنل", reason: "این همان چیزی است که قفل /api/admin/* را باز می‌کند؛ تغییرش از همان‌جا که هستی یعنی دور زدن قفل." },
   { key: "ADMIN_USER_IDS", label: "شناسهٔ کاربران مدیر (نشست مرورگر)", reason: "باز هم خودِ قفل پنل است؛ از env سرور/Vercel تغییرش بده." },
-  { key: "CONFIG_MASTER_KEY", label: "کلید رمزنگاری مقادیر این صفحه", reason: "اگر از پنل عوض شود، هیچ‌کدام از مقادیر ذخیره‌شده دیگر رمزگشایی نمی‌شود و همه‌چیز از دست می‌رود." },
+  { key: "CONFIG_MASTER_KEY", label: "کلید رمزنگاری مقادیر این صفحه", reason: "اگر روی سرور نباشد، پنل خودش یک کلید تصادفی در همان دیتابیس می‌سازد (بدون تنظیم دستی)؛ روی سرور بگذاری امن‌تر است، وگرنه دیدن دیتابیس یعنی دیدن همهٔ مقادیر." },
   { key: "NEXT_PUBLIC_SITE_URL", label: "نشانی عمومی سایت", reason: "در زمان بیلد (next build) داخل باندل‌ها جایگزین می‌شود؛ فقط با بیلد تازه عوض می‌شود." },
   { key: "OTP_DEMO / TELEGRAM_DEMO / BALE_DEMO", label: "فلگ‌های نمایشی ورود", reason: "این‌ها قابل تنظیم‌اند (پایین)؛ اینجا فقط نمونه آمد." },
 ].filter((item) => item.key !== "OTP_DEMO / TELEGRAM_DEMO / BALE_DEMO");
@@ -159,12 +160,20 @@ export function EnvManager() {
         >
           <span className={cn("absolute top-1 size-6 rounded-full shadow transition-all", overridesEnabled ? "start-8 bg-emerald-400" : "start-1 bg-slate-500")} />
         </button>
+        <p className="w-full text-[9px] leading-5 text-slate-500">
+          کلید رمزنگاری:{" "}
+          {payload.masterKeySource === "env"
+            ? "روی سرور (CONFIG_MASTER_KEY) — بهترین حالت"
+            : payload.masterKeySource === "db"
+              ? "به‌صورت خودکار داخل پایگاه‌داده ساخته و نگهداری می‌شود — بدون تنظیم سرور کار می‌کند؛ با دیدن دیتابیس مقادیر هم لو می‌روند، پس روی سرور واقعی CONFIG_MASTER_KEY بگذار"
+              : "موجود نیست"}
+        </p>
       </div>
 
       {!masterKeyConfigured && (
         <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4 text-[11px] leading-6 text-amber-200/90">
-          <strong>ویرایش از پنل غیرفعال است.</strong> روی سرور (یا Vercel) <code dir="ltr">CONFIG_MASTER_KEY</code> را تنظیم کن — مثلاً با{" "}
-          <code dir="ltr">openssl rand -hex 32</code>. تا آن زمان مقادیر فقط از متغیرهای محیطی واقعی خوانده می‌شوند و همین‌جا نمایش داده می‌شوند.
+          <strong>ویرایش از پنل ممکن نشد.</strong> نه <code dir="ltr">CONFIG_MASTER_KEY</code> روی سرور هست و نه پایگاه‌داده در دسترس است — یعنی نه می‌شود مقادیر را رمزنگاری کرد و نه جایی برای ذخیره‌شان هست.{" "}
+          اول <code dir="ltr">DATABASE_URL</code> را بگذار (یک پستگرس رایگان کافی است) یا <code dir="ltr">CONFIG_MASTER_KEY</code> را ست کن؛ بعد همین صفحه خودش کار می‌کند.
         </div>
       )}
       {masterKeyConfigured && !overridesEnabled && (
@@ -175,7 +184,7 @@ export function EnvManager() {
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
         <span>{keys.length} متغیر قابل مدیریت · {unset} تا تنظیم‌نشده</span>
-        <span>تغییرها رمزنگاری‌شده (AES-256-GCM) و بدون restart اعمال می‌شوند؛ کلید هرگز برگردانده نمی‌شود</span>
+        <span>تغییرها رمزنگاری‌شده (AES-256-GCM) و بدون restart اعمال می‌شوند؛ کلید هرگز برگردانده نمی‌شود؛ بدون تنظیم سرور هم کار می‌کند (کلید در دیتابیس)</span>
       </div>
 
       {groups.map(({ name, items }) => (
