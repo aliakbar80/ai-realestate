@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleCheck, Headset } from "lucide-react";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { useMiniApp, useMiniAppMainButton } from "@/components/mini-app/mini-app-provider";
 import { z } from "zod";
 import { Page, Intro } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +59,19 @@ function ConsultForm() {
       consent: false,
     },
   });
+  const { platform, haptic } = useMiniApp();
+  const isTelegram = platform === "telegram";
+
+  const submit = handleSubmit(async ({ topic, summary, day, slot, phone }) => {
+    const request = await supportService.requestConsult({ topic, summary, day, slot, phone });
+    const library = useLibraryStore.getState();
+    library.addConsult(request);
+    library.notify({ id: request.id, title: "درخواست مشاوره ثبت شد", body: `${request.day} · ${request.slot}`, href: routes.consultStatus });
+    haptic("success");
+    setDone(true);
+  });
+  // The consult form's single primary action moves to the Telegram MainButton inside the Mini App.
+  useMiniAppMainButton("ثبت درخواست", () => void submit(), isTelegram && !done);
 
   if (done)
     return (
@@ -70,14 +84,6 @@ function ConsultForm() {
         </ButtonLink>
       </div>
     );
-
-  const submit = handleSubmit(async ({ topic, summary, day, slot, phone }) => {
-    const request = await supportService.requestConsult({ topic, summary, day, slot, phone });
-    const library = useLibraryStore.getState();
-    library.addConsult(request);
-    library.notify({ id: request.id, title: "درخواست مشاوره ثبت شد", body: `${request.day} · ${request.slot}`, href: routes.consultStatus });
-    setDone(true);
-  });
 
   return (
     <form noValidate onSubmit={submit} className="space-y-3">
@@ -123,9 +129,11 @@ function ConsultForm() {
         </p>
       )}
       <Notice>تعرفه نمونه است و پرداخت پس از هماهنگی انجام می‌شود.</Notice>
-      <Button type="submit" full loading={isSubmitting}>
-        ثبت درخواست
-      </Button>
+      {!isTelegram && (
+        <Button type="submit" full loading={isSubmitting}>
+          ثبت درخواست
+        </Button>
+      )}
     </form>
   );
 }

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { APP_NAME, APP_TAGLINE } from "@/constants/app";
 import { routes } from "@/constants/routes";
+import { useMiniApp } from "@/components/mini-app/mini-app-provider";
 import { cn } from "@/lib/cn";
 
 const items = [
@@ -27,6 +28,9 @@ const items = [
 /** Desktop navigation. Figma is mobile-first, so below `lg` the header buttons are used. */
 export function Sidebar() {
   const pathname = usePathname();
+  const { isMiniApp } = useMiniApp();
+  // Inside a Mini App shell the sidebar is replaced by the host's own chrome — Mini Apps feel native, not embedded-web.
+  if (isMiniApp) return null;
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-4 overflow-y-auto border-e border-line bg-surface p-4 lg:flex">
       <Link href={routes.home} className="flex items-center gap-3 px-2 py-1">

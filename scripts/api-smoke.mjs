@@ -214,6 +214,74 @@ await step("signing out ends the session", async () => {
   assert.equal((await call("/api/bootstrap")).body.user.signedIn, false);
 });
 
+// With no TELEGRAM_BOT_TOKEN the server answers the Mini App handshake with the demo
+// session — the same convenience the phone login got. With one configured, only a
+// correctly signed initData is accepted (exercised when TELEGRAM_SMOKE_TOKEN is set).
+if (process.env.TELEGRAM_SMOKE_TOKEN) {
+  await step("telegram mini app: without initData the handshake is refused", async () => {
+    const result = await call("/api/auth/telegram", json("POST", {}));
+    assert.equal(result.status, 400);
+  });
+} else {
+  await step("telegram mini app: demo handshake signs the guest in", async () => {
+    const result = await call("/api/auth/telegram", json("POST", {}));
+    assert.equal(result.status, 200);
+    assert.equal(result.body.user.signedIn, true);
+    assert.equal((await call("/api/bootstrap")).body.user.signedIn, true);
+    assert.equal((await call("/api/auth/signout", { method: "POST" })).status, 200);
+  });
+}
+
+if (process.env.TELEGRAM_SMOKE_TOKEN || process.env.BALE_SMOKE_TOKEN) {
+  const { createHmac } = await import("node:crypto");
+  const sign = (token, fields) => {
+    const secret = createHmac("sha256", "WebAppData").update(token).digest();
+    const check = Object.entries(fields).map(([k, v]) => `${k}=${v}`).sort().join("\n");
+    const hash = createHmac("sha256", secret).update(check).digest("hex");
+    return new URLSearchParams({ ...fields, hash }).toString();
+  };
+  const authDate = String(Math.floor(Date.now() / 1000));
+  const user = JSON.stringify({ id: 987654, first_name: "smoke" });
+
+  if (process.env.TELEGRAM_SMOKE_TOKEN) {
+    const token = process.env.TELEGRAM_SMOKE_TOKEN;
+    await step("telegram mini app: a tampered initData is refused", async () => {
+      const raw = sign(token, { auth_date: authDate, user }).slice(0, -1) + "0";
+      const result = await call("/api/auth/telegram", json("POST", { initData: raw }));
+      assert.equal(result.status, 401);
+    });
+    await step("telegram mini app: a correctly signed initData is accepted", async () => {
+      const raw = sign(token, { auth_date: authDate, user });
+      const result = await call("/api/auth/telegram", json("POST", { initData: raw }));
+      assert.equal(result.status, 200);
+      assert.equal(result.body.user.signedIn, true);
+      assert.equal((await call("/api/auth/signout", { method: "POST" })).status, 200);
+    });
+  }
+
+  if (process.env.BALE_SMOKE_TOKEN) {
+    const token = process.env.BALE_SMOKE_TOKEN;
+    await step("bale mini app: a tampered initData is refused", async () => {
+      const raw = sign(token, { auth_date: authDate, user }).slice(0, -1) + "0";
+      const result = await call("/api/auth/bale", json("POST", { initData: raw }));
+      assert.equal(result.status, 401);
+    });
+    await step("bale mini app: a correctly signed initData is accepted", async () => {
+      const raw = sign(token, { auth_date: authDate, user });
+      const result = await call("/api/auth/bale", json("POST", { initData: raw }));
+      assert.equal(result.status, 200);
+      assert.equal(result.body.user.signedIn, true);
+      assert.equal((await call("/api/auth/signout", { method: "POST" })).status, 200);
+    });
+  }
+}
+if (!process.env.BALE_SMOKE_TOKEN) {
+  await step("bale mini app: without a bot token the handshake is refused (501)", async () => {
+    const result = await call("/api/auth/bale", json("POST", {}));
+    assert.equal(result.status, 501);
+  });
+}
+
 await step("deleting the account removes the data", async () => {
   const before = (await call("/api/bootstrap")).body;
   assert.ok(before.library.notifications.length > 0);

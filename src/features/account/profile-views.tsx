@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { APP_NAME } from "@/constants/app";
 import { routes } from "@/constants/routes";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useMiniApp } from "@/components/mini-app/mini-app-provider";
 import { faDigits, faNumber } from "@/lib/format";
 import { deleteAccountAndReset, signOutEverywhere } from "@/stores/bootstrap";
 import { useChatStore } from "@/stores/chat-store";
@@ -25,6 +26,7 @@ import type { ThemePreference } from "@/types";
 
 export function ProfileView() {
   const hydrated = useHydrated();
+  const { platform } = useMiniApp();
   const session = useUserStore((s) => s.session);
   const unread = useLibraryStore((s) => s.notifications.filter((n) => !n.read).length);
   const plan = useLibraryStore((s) => s.plan);
@@ -53,7 +55,9 @@ export function ProfileView() {
         <>
           <Card className="space-y-2">
             <h2 className="text-lg font-extrabold">{session ? session.name : "کاربر مهمان"}</h2>
-            <p className="text-[13px] text-muted">{session ? faDigits(session.phone) : "برای تجربه کامل وارد شو؛ بدون ورود هم همه‌چیز روی همین دستگاه کار می‌کند."}</p>
+            <p className="text-[13px] text-muted">
+              {session ? (session.phone ? faDigits(session.phone) : platform === "bale" ? "وارد شده با بله" : "وارد شده با تلگرام") : "برای تجربه کامل وارد شو؛ بدون ورود هم همه‌چیز روی همین دستگاه کار می‌کند."}
+            </p>
             {session ? (
               <Button
                 variant="outline"

@@ -80,6 +80,8 @@ export interface AuthService {
   requestCode(phone: string): Promise<{ demoCode?: string }>;
   verifyCode(phone: string, code: string): Promise<{ name: string; phone: string }>;
   telegram(): Promise<{ name: string; phone: string }>;
+  /** Bale Mini App sign-in with the raw initData Bale injected. */
+  bale(): Promise<{ name: string; phone: string }>;
   signOut(): Promise<void>;
 }
 

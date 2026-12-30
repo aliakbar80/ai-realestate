@@ -2,6 +2,7 @@
 
 import { ArrowUp, Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useMiniApp } from "@/components/mini-app/mini-app-provider";
 import { cn } from "@/lib/cn";
 import { dictate, type Dictation } from "@/lib/speech/dictation";
 import { stopSpeaking, unlockAudio } from "@/lib/speech/speaker";
@@ -20,6 +21,7 @@ interface Props {
 export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
   const [value, setValue] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
+  const { haptic } = useMiniApp();
 
   const resize = () => {
     const el = ref.current;
@@ -31,6 +33,7 @@ export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     if (streaming || !value.trim() || !onSend(value)) return;
+    haptic("light");
     setValue("");
     requestAnimationFrame(resize);
     ref.current?.focus();

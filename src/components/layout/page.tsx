@@ -2,8 +2,10 @@
 
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEmbedded } from "@/components/layout/embedded";
+import { useMiniApp, useMiniAppBack } from "@/components/mini-app/mini-app-provider";
 import { cn } from "@/lib/cn";
 
 interface HeaderProps {
@@ -13,12 +15,21 @@ interface HeaderProps {
 }
 
 export function PageHeader({ title, back = "/", actions }: HeaderProps) {
+  const router = useRouter();
+  const { isMiniApp, haptic } = useMiniApp();
+  // Inside a Mini App the native BackButton replaces the web back link.
+  useMiniAppBack(() => {
+    haptic("light");
+    router.push(back);
+  }, isMiniApp);
   return (
     <header className="sticky top-0 z-20 bg-bg/90 backdrop-blur">
       <div className="flex min-h-16 items-center gap-2 px-5 py-2">
-        <Link href={back} aria-label="بازگشت" className="grid size-11 shrink-0 place-items-center rounded-control bg-surface">
-          <ChevronRight size={19} aria-hidden />
-        </Link>
+        {!isMiniApp && (
+          <Link href={back} aria-label="بازگشت" className="grid size-11 shrink-0 place-items-center rounded-control bg-surface">
+            <ChevronRight size={19} aria-hidden />
+          </Link>
+        )}
         <h1 className="min-w-0 flex-1 truncate text-lg font-extrabold">{title}</h1>
         {actions}
       </div>

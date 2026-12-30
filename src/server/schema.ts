@@ -3,7 +3,7 @@
  * version whenever a column changes: an old database refuses to open instead of
  * half-working.
  */
-export const SCHEMA_VERSION = "2";
+export const SCHEMA_VERSION = "4";
 
 export const TABLES = [
   "users",
@@ -36,8 +36,12 @@ CREATE TABLE IF NOT EXISTS users (
   phone      TEXT UNIQUE,
   name       TEXT NOT NULL,
   kind       TEXT NOT NULL DEFAULT 'guest',
+  telegram_id TEXT,
+  bale_id    TEXT,
   created_at TEXT NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_id ON users(telegram_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_bale_id ON users(bale_id);
 
 CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,

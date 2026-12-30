@@ -48,8 +48,9 @@ function watch(page, label) {
   page.on("console", (m) => {
     if (m.type() !== "error") return;
     // Negative tests deliberately cause 4xx answers (a wrong code, a missing record);
-    // the browser logs those as failed requests and they are not bugs.
-    if (/Failed to load resource.*\b(400|401|404|409|429)\b/.test(m.text())) return;
+    // and the Bale handshake answers 501 while no Bale bot token is configured —
+    // both are the API answering honestly, not application bugs.
+    if (/Failed to load resource.*\b(400|401|404|409|429|501)\b/.test(m.text())) return;
     problems.push(`${label} ${page.url()} console: ${m.text()}`);
   });
 }
@@ -715,6 +716,125 @@ await test("admin: separate shell; settings change the chat", async (page) => {
   // Put the product back the way it was, so the next run starts clean.
   const reset = await page.request.put(`${BASE}/api/admin/settings`, { data: DEFAULT_ADMIN });
   assert.equal(reset.ok(), true);
+}, "desktop");
+
+// Inside a real Telegram client the SDK is injected by Telegram; here we stub the exact
+// surface the Mini App uses, before any page script runs, and check the host chrome wins.
+await test("telegram mini app: native chrome, no sidebar, auto sign-in", async (page) => {
+  await page.addInitScript(() => {
+    const calls = [];
+    window.__tgCalls = calls;
+    window.Telegram = {
+      WebApp: {
+        initData: "e2e-demo-init-data",
+        initDataUnsafe: { user: { id: 424242, first_name: "آزاده" }, start_param: "" },
+        version: "8.0",
+        platform: "tdesktop",
+        colorScheme: "dark",
+        themeParams: { bg_color: "#1b2e66", header_bg_color: "#1b2e66" },
+        isExpanded: true,
+        viewportHeight: 860,
+        viewportStableHeight: 860,
+        ready: () => calls.push("ready"),
+        expand: () => calls.push("expand"),
+        close: () => calls.push("close"),
+        onEvent: () => {},
+        offEvent: () => {},
+        setHeaderColor: () => {},
+        setBackgroundColor: () => {},
+        BackButton: {
+          isVisible: false,
+          show() { this.isVisible = true; calls.push("back:show"); },
+          hide() { this.isVisible = false; calls.push("back:hide"); },
+          onClick() {},
+          offClick() {},
+        },
+        MainButton: {
+          isVisible: false,
+          setText(text) { calls.push(`main:text:${text}`); },
+          setParams() {},
+          show() { calls.push("main:show"); },
+          hide() { calls.push("main:hide"); },
+          onClick() {},
+          offClick() {},
+          showProgress() {},
+          hideProgress() {},
+        },
+        HapticFeedback: {
+          impactOccurred: () => calls.push("haptic"),
+          notificationOccurred: () => calls.push("haptic:notify"),
+          selectionChanged: () => calls.push("haptic:selection"),
+        },
+      },
+    };
+  });
+  await go(page, "/consult");
+  await page.waitForSelector("form");
+  const calls = await page.evaluate(() => window.__tgCalls);
+  assert.ok(calls.includes("ready"), "ready() was called");
+  assert.ok(calls.includes("expand"), "expand() was called");
+  assert.ok(calls.includes("main:text:ثبت درخواست"), "MainButton was labelled");
+  assert.ok(calls.includes("main:show"), "MainButton was shown");
+  assert.ok(calls.includes("back:show"), "native BackButton was shown");
+  assert.equal(await page.locator("aside").count(), 0, "the desktop sidebar stays hidden inside Telegram");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+  assert.equal(await page.getByRole("link", { name: "بازگشت" }).count(), 0, "the web back link is replaced");
+  // With no bot token the server answers the initData with the demo session.
+  await go(page, "/profile");
+  await see(page, "وارد شده با تلگرام");
+}, "desktop");
+
+// Same idea for Bale: window.Bale.WebApp is stubbed before any page script runs.
+// Bale has NO MainButton (its docs expose BackButton/SettingsButton only), so the
+// consult form must keep its regular web submit button there.
+await test("bale mini app: native chrome, no sidebar, no MainButton, guest without a token", async (page) => {
+  await page.addInitScript(() => {
+    const calls = [];
+    window.__baleCalls = calls;
+    window.Bale = {
+      WebApp: {
+        initData: "e2e-bale-init-data",
+        initDataUnsafe: { user: { id: 777888, first_name: "آذین", username: "azin" } },
+        version: "1.5",
+        colorScheme: "dark",
+        themeParams: { bg_color: "#1b2e66", header_bg_color: "#1b2e66", bottom_bar_bg_color: "#1b2e66" },
+        isIframe: true,
+        isMiniAppSupported: true,
+        ready: () => calls.push("ready"),
+        expand: () => calls.push("expand"),
+        close: () => calls.push("close"),
+        onEvent: () => {},
+        offEvent: () => {},
+        setHeaderColor: () => {},
+        setBackgroundColor: () => {},
+        BackButton: {
+          isVisible: false,
+          show() { this.isVisible = true; calls.push("back:show"); },
+          hide() { this.isVisible = false; calls.push("back:hide"); },
+          onClick() {},
+          offClick() {},
+        },
+        HapticFeedback: {
+          impactOccurred: () => calls.push("haptic"),
+          notificationOccurred: () => {},
+          selectionChanged: () => {},
+        },
+      },
+    };
+  });
+  await go(page, "/consult");
+  await page.waitForSelector("form");
+  const calls = await page.evaluate(() => window.__baleCalls);
+  assert.ok(calls.includes("ready"), "ready() was called");
+  assert.ok(calls.includes("expand"), "expand() was called");
+  assert.ok(calls.includes("back:show"), "native BackButton was shown");
+  assert.ok(!calls.some((c) => String(c).startsWith("main:")), "Bale exposes no MainButton");
+  assert.equal(await page.locator("aside").count(), 0, "the desktop sidebar stays hidden inside Bale");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+  assert.equal(await page.getByRole("button", { name: "ثبت درخواست", exact: true }).count(), 1, "the web submit button stays on Bale");
+  // Without a Bale bot token the server refuses the handshake: the visitor stays a guest.
+  await go(page, "/profile");
+  await see(page, "کاربر مهمان");
 }, "desktop");
 
 await browser.close();

@@ -14,7 +14,16 @@ export const apiAuthService: AuthService = {
     return { name: user.name, phone: user.phone ?? phone };
   },
   async telegram() {
-    const { user } = await api<{ user: SessionUser }>("/api/auth/telegram", { method: "POST" });
+    // Inside Telegram, identity is the raw initData Telegram injected; the server
+    // validates it against the bot token. Outside, the server falls back to demo.
+    const initData = typeof window === "undefined" ? undefined : window.Telegram?.WebApp?.initData || undefined;
+    const { user } = await api<{ user: SessionUser }>("/api/auth/telegram", { method: "POST", body: initData ? { initData } : {} });
+    return { name: user.name, phone: user.phone ?? "" };
+  },
+  async bale() {
+    // Same contract for Bale: the raw initData, validated server-side against the Bale bot token (docs.bale.ai/miniapp).
+    const initData = typeof window === "undefined" ? undefined : window.Bale?.WebApp?.initData || undefined;
+    const { user } = await api<{ user: SessionUser }>("/api/auth/bale", { method: "POST", body: initData ? { initData } : {} });
     return { name: user.name, phone: user.phone ?? "" };
   },
   async signOut() {
