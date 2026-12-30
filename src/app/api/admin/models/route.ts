@@ -3,7 +3,7 @@ import { z } from "zod";
 import { endpoint, json, readBody } from "@/server/http";
 import { requireAdmin } from "@/server/admin-guard";
 import { peekCurrentUserId } from "@/server/session";
-import { envList, masterKey, resolveConfig } from "@/server/env-config";
+import { envList, masterKey, panelConfigEnabled, resolveConfig } from "@/server/env-config";
 import { logAdminAction } from "@/server/repos/audit";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ const MODEL_KEYS = new Set([
 export const GET = endpoint(async (request: Request) => {
   await requireAdmin(request);
   const keys = (await envList()).filter((item) => MODEL_KEYS.has(item.key));
-  return json({ masterKeyConfigured: Boolean(masterKey()), keys });
+  return json({ masterKeyConfigured: Boolean(masterKey()), overridesEnabled: await panelConfigEnabled(), keys });
 });
 
 const scrub = (text: string) => text.replace(/Bearer\s+\S+/gi, "Bearer ***").replace(/sk-[\w-]+/gi, "sk-***").slice(0, 300);

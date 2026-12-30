@@ -63,6 +63,33 @@ export const ENV_KEYS: EnvKeyDef[] = [
 
 const BY_KEY = new Map(ENV_KEYS.map((def) => [def.key, def]));
 
+/**
+ * Master switch for the whole override layer, stored in `admin_settings`
+ * (row "panelConfig", JSON `{ overridesEnabled: boolean }`). Default: on —
+ * existing deployments keep working. Turning it off makes every panel value
+ * dormant (they are NOT deleted); the app reads process.env again.
+ */
+export async function panelConfigEnabled(): Promise<boolean> {
+  try {
+    const rows = await all<{ value: string }>("SELECT value FROM admin_settings WHERE key = 'panelConfig'", []);
+    const row = rows[0];
+    if (!row) return true;
+    const parsed = JSON.parse(row.value) as { overridesEnabled?: unknown };
+    return parsed.overridesEnabled !== false;
+  } catch {
+    return true; // an unreadable row must not silently disable the panel
+  }
+}
+
+export async function setPanelConfigEnabled(enabled: boolean, actor: string) {
+  await run(
+    "INSERT INTO admin_settings (key, value) VALUES ('panelConfig', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify({ overridesEnabled: enabled })],
+  );
+  await logAdminAction(actor, "admin.config.toggle", { overridesEnabled: enabled });
+  return enabled;
+}
+
 /** The 32-byte master key, or null when not configured / not decodable. */
 export function masterKey(): Buffer | null {
   const raw = process.env.CONFIG_MASTER_KEY?.trim();
@@ -94,9 +121,10 @@ function decrypt(payload: string, key: Buffer): string {
   return Buffer.concat([decipher.update(Buffer.from(bodyB64, "base64")), decipher.final()]).toString("utf8");
 }
 
-/** All panel overrides, decrypted. Undecryptable rows are skipped (and logged) — never served. */
+/** All panel overrides, decrypted. Undecryptable rows are skipped (and logged) — never served. Empty when the master switch is off. */
 async function panelOverrides(): Promise<Map<string, string>> {
   const out = new Map<string, string>();
+  if (!(await panelConfigEnabled())) return out;
   const key = masterKey();
   if (!key) return out;
   const rows = await all<{ key: string; value_enc: string }>("SELECT key, value_enc FROM env_overrides", []).catch(() => []);
