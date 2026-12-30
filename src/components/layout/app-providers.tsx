@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { refreshFromServer } from "@/stores/bootstrap";
 import { flushPendingSaves } from "@/stores/sync";
+import { useMiniApp } from "@/components/mini-app/mini-app-provider";
 import { useAdminStore } from "@/stores/admin-store";
 import { useChatStore } from "@/stores/chat-store";
 import { useLibraryStore } from "@/stores/library-store";
@@ -36,6 +37,8 @@ async function hydrate() {
 export function AppProviders() {
   const hydrated = useUiStore((s) => s.hydrated);
   const theme = useUserStore((s) => s.preferences.theme);
+  // Inside a Mini App (Telegram or Bale), the host client's colour scheme owns data-theme.
+  const { isMiniApp } = useMiniApp();
 
   useEffect(() => {
     void hydrate();
@@ -54,7 +57,7 @@ export function AppProviders() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || isMiniApp) return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
       const dark = theme === "dark" || (theme === "system" && media.matches);
@@ -63,7 +66,7 @@ export function AppProviders() {
     apply();
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
-  }, [hydrated, theme]);
+  }, [hydrated, theme, isMiniApp]);
 
   return <Toaster />;
 }

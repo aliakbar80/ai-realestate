@@ -37,6 +37,10 @@ export const mockAuthService: AuthService = {
     await delay(LATENCY);
     return { name: "نازنین", phone: "@demo_user" };
   },
+  async bale() {
+    await delay(LATENCY);
+    return { name: "کاربر بله", phone: "" };
+  },
   async signOut() {
     await delay(LATENCY);
   },

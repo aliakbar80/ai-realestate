@@ -87,15 +87,39 @@ async function start(): Promise<Driver> {
   return driver;
 }
 
+/** Adds `users.telegram_id` (with a unique index) to a version-2 database. */
+async function migrateTo3(driver: Driver) {
+  // Engine-agnostic probe: if the column is missing, the SELECT itself fails.
+  const has = await driver.all("SELECT telegram_id FROM users LIMIT 1", []).then(() => true).catch(() => false);
+  if (!has) await driver.exec("ALTER TABLE users ADD COLUMN telegram_id TEXT");
+  await driver.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_id ON users(telegram_id)");
+}
+
+/** Adds `users.bale_id` (with a unique index) to a version-3 database. */
+async function migrateTo4(driver: Driver) {
+  const has = await driver.all("SELECT bale_id FROM users LIMIT 1", []).then(() => true).catch(() => false);
+  if (!has) await driver.exec("ALTER TABLE users ADD COLUMN bale_id TEXT");
+  await driver.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_bale_id ON users(bale_id)");
+}
+
+/** Each step upgrades an old database by one version. */
+const MIGRATIONS: Record<string, (driver: Driver) => Promise<void>> = { "2": migrateTo3, "3": migrateTo4 };
+
 /** Schema, version check and the reference rows every install starts with. */
 async function prepare(driver: Driver): Promise<Driver> {
-  const existing = await tableVersion(driver);
+  let existing = await tableVersion(driver);
   if (existing && existing !== SCHEMA_VERSION) {
-    await driver.close();
-    throw new Error(
-      `پایگاه‌داده با نسخهٔ ${existing} ساخته شده و کد به ${SCHEMA_VERSION} رسیده است. ` +
-        `از داده‌ها نسخهٔ پشتیبان بگیر و پایگاه‌دادهٔ تازه بساز.`,
-    );
+    while (existing && existing !== SCHEMA_VERSION && MIGRATIONS[existing]) {
+      await MIGRATIONS[existing]!(driver);
+      existing = String(Number(existing) + 1);
+    }
+    if (existing !== SCHEMA_VERSION) {
+      await driver.close();
+      throw new Error(
+        `پایگاه‌داده با نسخهٔ ${existing} ساخته شده و کد به ${SCHEMA_VERSION} رسیده است. ` +
+          `از داده‌ها نسخهٔ پشتیبان بگیر و پایگاه‌دادهٔ تازه بساز.`,
+      );
+    }
   }
   await driver.exec(SCHEMA);
   await driver.run("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [

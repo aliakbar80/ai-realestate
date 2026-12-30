@@ -24,12 +24,16 @@ import {
   setSavedArea,
 } from "./repos/library";
 import {
+  attachBale,
+  attachTelegram,
   choosePlan,
   countMessage,
   createUser,
   deleteUser,
   exportUser,
   findUser,
+  findUserByBaleId,
+  findUserByTelegramId,
   getLibrary,
   getPreferences,
   getProfile,
@@ -365,6 +369,116 @@ for (const target of TARGETS) {
       expect(dump.user.phone).toBeNull();
     });
   });
+
+  describe(`${target.name}: bale identity`, () => {
+    beforeEach(async () => {
+      await resetDb();
+      await target.setup();
+    });
+
+    afterEach(async () => {
+      await resetDb();
+    });
+
+    it("a guest keeps its data and becomes a bale account after linking", async () => {
+      await createUser("u1");
+      const result = await attachBale("u1", "bale-100", "آذین");
+      expect(result.status).toBe("linked");
+      const user = (await findUser("u1"))!;
+      expect(user.bale_id).toBe("bale-100");
+      expect(user.kind).toBe("bale");
+      expect(user.name).toBe("آذین");
+      expect((await listConversations("u1")).length).toBeGreaterThan(0);
+    });
+
+    it("one bale account can never occupy two vahidi accounts", async () => {
+      await createUser("u1");
+      await createUser("u2");
+      expect((await attachBale("u1", "bale-200", "آذین")).status).toBe("linked");
+      const second = await attachBale("u2", "bale-200", "آذین");
+      expect(second.status).toBe("taken");
+      expect((await findUserByBaleId("bale-200"))!.id).toBe("u1");
+    });
+
+    it("a phone account keeps its kind and gains the bale link", async () => {
+      await createUser("u1", { phone: "09120000000", name: "نازنین" });
+      expect((await attachBale("u1", "bale-300", "آذین")).status).toBe("linked");
+      const user = (await findUser("u1"))!;
+      expect(user.kind).toBe("phone");
+      expect(user.bale_id).toBe("bale-300");
+    });
+
+    it("the same user can hold both a telegram and a bale link at once", async () => {
+      await createUser("u1");
+      expect((await attachTelegram("u1", "tg-600", "آذین")).status).toBe("linked");
+      expect((await attachBale("u1", "bale-600", "آذین")).status).toBe("linked");
+      const user = (await findUser("u1"))!;
+      expect(user.telegram_id).toBe("tg-600");
+      expect(user.bale_id).toBe("bale-600");
+      // …and a different bale id is refused while the bale link exists.
+      expect((await attachBale("u1", "bale-601", "آذین")).status).toBe("already-linked");
+    });
+
+    it("the identical numeric id on the other platform is a separate namespace", async () => {
+      await createUser("u1");
+      await attachTelegram("u1", "shared-1", "آذین");
+      const row = await one<{ n: number }>("SELECT count(*) AS n FROM users WHERE bale_id = ?", ["shared-1"]);
+      expect(Number(row?.n)).toBe(0);
+    });
+  });
+
+  describe(`${target.name}: telegram identity`, () => {
+    beforeEach(async () => {
+      await resetDb();
+      await target.setup();
+    });
+
+    afterEach(async () => {
+      await resetDb();
+    });
+
+    it("a guest keeps its data and becomes a telegram account after linking", async () => {
+      await createUser("u1");
+      const result = await attachTelegram("u1", "tg-100", "آزاده");
+      expect(result.status).toBe("linked");
+      const user = (await findUser("u1"))!;
+      expect(user.telegram_id).toBe("tg-100");
+      expect(user.kind).toBe("telegram");
+      expect(user.name).toBe("آزاده");
+      expect((await listConversations("u1")).length).toBeGreaterThan(0);
+    });
+
+    it("one telegram account can never occupy two vahidi accounts", async () => {
+      await createUser("u1");
+      await createUser("u2");
+      expect((await attachTelegram("u1", "tg-200", "آزاده")).status).toBe("linked");
+      const second = await attachTelegram("u2", "tg-200", "آزاده");
+      expect(second.status).toBe("taken");
+      expect((await findUserByTelegramId("tg-200"))!.id).toBe("u1");
+    });
+
+    it("a phone account keeps its kind and gains the telegram link", async () => {
+      await createUser("u1", { phone: "09120000000", name: "نازنین" });
+      expect((await attachTelegram("u1", "tg-300", "آزاده")).status).toBe("linked");
+      const user = (await findUser("u1"))!;
+      expect(user.kind).toBe("phone");
+      expect(user.phone).toBe("09120000000");
+      expect(user.telegram_id).toBe("tg-300");
+    });
+
+    it("re-linking the same id is a no-op, not an error", async () => {
+      await createUser("u1");
+      await attachTelegram("u1", "tg-400", "آزاده");
+      expect((await attachTelegram("u1", "tg-400", "آزاده")).status).toBe("already-linked");
+    });
+
+    it("a session that carries one telegram id is not silently switched to another", async () => {
+      await createUser("u1");
+      await attachTelegram("u1", "tg-500", "آزاده");
+      expect((await attachTelegram("u1", "tg-501", "آزاده")).status).toBe("already-linked");
+      expect((await findUser("u1"))!.telegram_id).toBe("tg-500");
+    });
+  });
 }
 
 describe("the database choice", () => {
@@ -464,6 +578,33 @@ describe("the SQLite file", () => {
       await run("UPDATE meta SET value = ? WHERE key = 'schema_version'", ["0"]);
       await resetDb();
       await expect(configureDriver(() => Promise.resolve(createSqliteDriver(file)))).rejects.toThrow(new RegExp(SCHEMA_VERSION));
+    } finally {
+      await resetDb();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("upgrades a version-2 file in place, keeping its rows", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "melkara-v2-"));
+    const file = join(dir, "v2.db");
+    try {
+      // A minimal version-2 database, exactly as version 2 shipped it.
+      const legacy = createSqliteDriver(file);
+      await legacy.exec(
+        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);\n" +
+          "INSERT INTO meta (key, value) VALUES ('schema_version', '2');\n" +
+          "CREATE TABLE users (id TEXT PRIMARY KEY, phone TEXT UNIQUE, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'guest', created_at TEXT NOT NULL);\n" +
+          "INSERT INTO users (id, phone, name, kind, created_at) VALUES ('u_old', NULL, 'قدیمی', 'guest', '2026-01-01T00:00:00.000Z');",
+      );
+      await legacy.close();
+      await resetDb();
+      await configureDriver(() => Promise.resolve(createSqliteDriver(file)));
+      const user = (await findUser("u_old"))!;
+      expect(user).not.toBeNull();
+      expect(user.telegram_id).toBeNull();
+      expect((await one<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))!.value).toBe(SCHEMA_VERSION);
+      // …and telegram linking works on the migrated rows.
+      expect((await attachTelegram("u_old", "tg-migrated", "آزاده")).status).toBe("linked");
     } finally {
       await resetDb();
       await rm(dir, { recursive: true, force: true });

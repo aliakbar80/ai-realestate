@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useAppRouter, useEmbedded } from "@/components/layout/embedded";
 import { Button } from "@/components/ui/button";
+import { useMiniApp } from "@/components/mini-app/mini-app-provider";
 import { ChoiceChips } from "@/components/ui/choice-chips";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
@@ -48,6 +49,7 @@ export function IntakeForm({ profile, wizard }: { profile: FinancialProfile | nu
   const embedded = useEmbedded();
   const [step, setStep] = useState(0);
   const [saved, setSaved] = useState(false);
+  const { haptic } = useMiniApp();
   const {
     register,
     handleSubmit,
@@ -67,6 +69,7 @@ export function IntakeForm({ profile, wizard }: { profile: FinancialProfile | nu
       useUserStore.getState().setProfile(next);
       useLibraryStore.getState().notify({ id: "n_profile", title: "پروفایل مالی ذخیره شد", body: "قدرت خرید دوباره محاسبه شد.", href: routes.power });
       useUiStore.getState().showToast("پروفایل مالی ذخیره شد");
+      haptic("success");
       setSaved(true);
       if (embedded) embedded.profileSaved();
       else if (wizard) router.push(routes.power);
