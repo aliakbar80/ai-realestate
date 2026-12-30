@@ -78,10 +78,9 @@ async function start(): Promise<Driver> {
   const local = localTarget();
   state.memory = local.memory;
   if (local.memory) {
-    console.warn(
-      "[db] فایل‌سیستم قابل نوشتن نیست (مثل Vercel)؛ پایگاه‌داده در حافظهٔ همین نمونه بالا می‌آید. " +
-        "چت کار می‌کند ولی تاریخچه در هر نمونهٔ تازه پاک می‌شود؛ برای ماندگاری DATABASE_URL را تنظیم کن.",
-    );
+    // Say which case this is: "no DATABASE_URL" is a configuration problem, not a read-only disk.
+    const why = url ? "DATABASE_URL تنظیم شده ولی اتصال برقرار نشد (یا دیسک فقط‌خواندنی است)" : "DATABASE_URL تنظیم نشده";
+    console.warn(`[db] ${why}؛ پایگاه‌داده موقتاً در حافظهٔ همین نمونه بالاست و با هر نمونهٔ تازه پاک می‌شود.`);
   }
   const driver = await prepare(createSqliteDriver(local.file));
   state.driver = driver;
