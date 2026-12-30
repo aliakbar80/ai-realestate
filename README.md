@@ -106,10 +106,12 @@ src/
 دو حالت دارد و کد یکی است:
 
 ```bash
-# ۱) PostgreSQL (سرور واقعی؛ همان Runflare)
+# ۱) PostgreSQL (سرور واقعی؛ Runflare، Neon، Supabase یا Prisma Postgres)
 DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DBNAME
+# Prisma Postgres: همان نشانی «Pooled» را بگذار؛ خودش sslmode=require دارد و درایور آن را می‌فهمد.
+# DATABASE_URL=postgres://....:....@pooled.db.prisma.io:5432/postgres?sslmode=require
 DATABASE_SSL=on            # اگر ارائه‌دهنده TLS می‌خواهد (یا sslmode=require در همان نشانی)
-DATABASE_POOL=5            # تعداد اتصال‌ها
+DATABASE_POOL=5            # روی serverless بهتر است 2 باشد
 DATABASE_CONNECT_TIMEOUT=5000
 
 # ۲) SQLite (اجرای محلی و تست؛ وقتی DATABASE_URL خالی است)
@@ -183,7 +185,11 @@ DATABASE_PATH=/var/lib/melkara/app.db   # پیش‌فرض: .data/melkara.db
   کد هر دو موتور را می‌شناسد؛ فقط env عوض می‌شود.
 - روی Vercel و Lambda فایل‌سیستم فقط‌خواندنی است (`EROFS`)، پس ساخت `.data` شکست می‌خورد؛ در این حالت سرور
   خودکار با پایگاه‌دادهٔ **در حافظه** بالا می‌آید تا چت و کاتالوگ کار کنند. تاریخچه و حساب مهمان در هر نمونهٔ تازه
-  از نو ساخته می‌شود، بنابراین برای استفادهٔ واقعی روی Vercel حتماً `DATABASE_URL` (Neon/Supabase/Runflare) بگذار
+  از نو ساخته می‌شود، بنابراین برای استفادهٔ واقعی روی Vercel حتماً `DATABASE_URL` (Neon/Supabase/Runflare/Prisma Postgres) بگذار
   و `DATABASE_FALLBACK` را خاموش کن. با `DATABASE_MEMORY=on` هم می‌شود همین حالت را دستی انتخاب کرد.
+- برای **Prisma Postgres** «سریع‌ترین راه» کپی‌کردن همان env‌های ready-made از داشبورد است: در Vercel →
+  Settings → Environment Variables فقط `DATABASE_URL` را بگذار (همان نشانی `pooled.db.prisma.io` با `sslmode=require`)
+  و دوباره deploy کن. به `npx prisma migrate` یا `prisma db seed` نیاز نیست — این پروژه Prisma Client ندارد؛ جدول‌ها
+  و داده‌های مرجع (مناطق، دوره‌ها، نرخ‌ها، طرح‌ها، تنظیمات مدیر) خودبه‌خود در اولین اتصال ساخته و پر می‌شوند.
 - نشست‌ها در جدول `sessions` نگه داشته می‌شوند، پس با چند نمونه هماهنگ‌اند؛ ولی کوکی روی دامنهٔ خودت ست می‌شود
   و برای HTTPS باید پشت پروکسی با `x-forwarded-proto=https` اجرا شود تا کوکی `secure` شود.
