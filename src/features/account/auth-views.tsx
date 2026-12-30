@@ -74,13 +74,12 @@ export function OtpView() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const verify = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (toEnglishDigits(code).length !== 5) return setError("کد ۵ رقمی را کامل وارد کن.");
+  /** One call signs in with whatever code is typed — or tapped, when there is no SMS gateway. */
+  const enter = async (value: string) => {
     setBusy(true);
     setError("");
     try {
-      const session = await authService.verifyCode(phone, code);
+      const session = await authService.verifyCode(phone, toEnglishDigits(value));
       useUserStore.getState().setSession(session);
       useUserStore.getState().setPendingPhone("");
       useUserStore.getState().setDemoCode("");
@@ -90,6 +89,12 @@ export function OtpView() {
       setError(e instanceof Error ? e.message : "تأیید ناموفق بود.");
       setBusy(false);
     }
+  };
+
+  const verify = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (toEnglishDigits(code).length !== 5) return setError("کد ۵ رقمی را کامل وارد کن.");
+    return enter(code);
   };
 
   return (
@@ -102,13 +107,18 @@ export function OtpView() {
         <form noValidate onSubmit={verify} className="space-y-3">
           <Intro title="کد را وارد کن" description={`کد ۵ رقمی برای ${faDigits(phone)} ساخته شد و تا ۵ دقیقه معتبر است.`} />
           {demoCode && (
-            <Notice>
-              کد آزمایشی:{" "}
-              <b data-testid="otp-demo-code" data-code={demoCode} dir="ltr">
-                {faDigits(demoCode)}
-              </b>{" "}
-              — پیامکی ارسال نمی‌شود.
-            </Notice>
+            <>
+              <Notice>
+                کد آزمایشی:{" "}
+                <b data-testid="otp-demo-code" data-code={demoCode} dir="ltr">
+                  {faDigits(demoCode)}
+                </b>{" "}
+                — پیامکی ارسال نمی‌شود.
+              </Notice>
+              <Button type="button" variant="secondary" full loading={busy} onClick={() => enter(demoCode)}>
+                ورود خودکار با کد {faDigits(demoCode)}
+              </Button>
+            </>
           )}
           <Field label="کد ۵ رقمی" error={error}>
             {(a11y) => (
