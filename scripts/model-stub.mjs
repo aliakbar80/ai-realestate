@@ -58,7 +58,7 @@ function answer(text, { voice, event }) {
   if (/برنامه/.test(said)) {
     // Some real models put the cards inside their own words like this.
     const card = { kind: "result", title: "از هدف تا برنامه", headline: "قدم اول: عددها را روشن کنیم", rows: [{ label: "اطلاعات لازم", value: "بودجهٔ فعلی، پس‌انداز ماهانه و محلهٔ هدف" }], note: "رشد قیمت یا سود تضمین‌شده نیست.", say: "سرمایهٔ فعلی و پس‌انداز ماهانه‌ات را بگو." };
-    return { content: `برای چیدن برنامه، سرمایهٔ فعلی و پس‌انداز ماهانه‌ات را لازم دارم.\n\n[[کارت‌های نشان‌داده‌شده: [${JSON.stringify(card)}]]]\n\nبعد با هم متراژ ممکن را حساب می‌کنیم.` };
+    return { content: `**برای چیدن برنامه**، سرمایهٔ فعلی و پس‌انداز ماهانه‌ات را لازم دارم.\n\n[[کارت‌های نشان‌داده‌شده: [${JSON.stringify(card)}]]]\n\n- بعد با هم متراژ ممکن را حساب می‌کنیم.` };
   }
   if (/چک‌لیست/.test(said)) {
     return {

@@ -67,8 +67,11 @@ export function cardText(): CardText {
       for (;;) {
         const open = held.indexOf(OPEN);
         if (open < 0) {
-          out += held;
-          held = "";
+          // A lone trailing "[" may be half of a "[[", so hold it back until we know.
+          let keep = 0;
+          for (let size = 1; size < OPEN.length; size += 1) if (held.endsWith(OPEN.slice(0, size))) keep = size;
+          out += held.slice(0, held.length - keep);
+          held = held.slice(held.length - keep);
           return out;
         }
         out += held.slice(0, open);

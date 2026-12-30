@@ -42,6 +42,18 @@ describe("cards written inside the words", () => {
     expect(blocks).toEqual([]);
   });
 
+  it("does not release a '[' that arrives split away from its twin", () => {
+    const raw = `لازم دارم.\n\n[[کارت‌های نشان‌داده‌شده: [${JSON.stringify(result)}]]]\n\n- بعد با هم متراژ را حساب می‌کنیم.`;
+    // The model stream can cut between the first and the second bracket.
+    const chunks = raw.match(/[\s\S]{1,24}/g) ?? [];
+    const { text, blocks } = run(chunks);
+    expect(text).toContain("لازم دارم.");
+    expect(text).toContain("بعد با هم متراژ");
+    expect(text).not.toContain("[[");
+    expect(text).not.toContain("kind");
+    expect(blocks).toHaveLength(1);
+  });
+
   it("does not touch text without brackets", () => {
     const { text, blocks } = run(["قدرت خریدت ", "۴ میلیارد تومان است."]);
     expect(text).toBe("قدرت خریدت ۴ میلیارد تومان است.");

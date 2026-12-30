@@ -573,8 +573,14 @@ await test("a card the model writes inside its own words becomes a real card", a
   const box = page.getByLabel("پیام به vahidi ai");
   await box.fill("برنامه خرید");
   await box.press("Enter");
+  await button(page, "توقف پاسخ").waitFor();
+  await button(page, "توقف پاسخ").waitFor({ state: "detached" });
   await see(page, "از هدف تا برنامه");
   await see(page, "بعد با هم متراژ ممکن را حساب می‌کنیم.");
+  await see(page, "برای چیدن برنامه");
+  // The reply is rendered as Markdown: bold and the list marker are structure, not literal characters.
+  assert.equal(await page.locator("strong", { hasText: "برای چیدن برنامه" }).count(), 1);
+  assert.equal(await page.getByText("**").count(), 0);
   assert.equal(await page.getByText("[[کارت").count(), 0);
   assert.equal(await page.getByText("kind").count(), 0);
   await page.screenshot({ path: `${SHOTS}/chat-inline-card.png` });
