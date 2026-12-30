@@ -81,7 +81,7 @@ for (const target of TARGETS) {
   });
 }
 
-import { deleteOverride, ENV_KEYS, envList, masterKey, resolveConfig, setOverride, validateOverride } from "./env-config";
+import { deleteOverride, ENV_KEYS, envList, masterKey, panelConfigEnabled, resolveConfig, setOverride, setPanelConfigEnabled, validateOverride } from "./env-config";
 
 describe("env-config validators", () => {
   const def = (key: string) => ENV_KEYS.find((entry) => entry.key === key)!;
@@ -139,6 +139,24 @@ for (const target of TARGETS) {
       await expect(setOverride("DATABASE_URL", "postgres://x", "tester")).rejects.toThrow();
       delete process.env.CONFIG_MASTER_KEY;
       await expect(setOverride("AI_MODEL", "gpt-x", "tester")).rejects.toThrow(/CONFIG_MASTER_KEY/);
+    });
+
+    it("master switch: parked overrides are ignored but kept, then re-applied", async () => {
+      process.env.CONFIG_MASTER_KEY = "d".repeat(64);
+      process.env.AI_MODEL = "env-model-switch";
+      try {
+        expect(await panelConfigEnabled()).toBe(true);
+        await setOverride("AI_MODEL", "panel-model-switch", "tester");
+        await setPanelConfigEnabled(false, "tester");
+        expect(await panelConfigEnabled()).toBe(false);
+        expect((await resolveConfig()).find((entry) => entry.def.key === "AI_MODEL")?.value).toBe("env-model-switch");
+        await setPanelConfigEnabled(true, "tester");
+        expect((await resolveConfig()).find((entry) => entry.def.key === "AI_MODEL")?.value).toBe("panel-model-switch");
+      } finally {
+        await setPanelConfigEnabled(true, "tester");
+        delete process.env.CONFIG_MASTER_KEY;
+        delete process.env.AI_MODEL;
+      }
     });
 
     it("delete falls back to the environment value", async () => {

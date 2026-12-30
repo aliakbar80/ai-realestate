@@ -42,6 +42,7 @@ const sourceLabel = (source: ModelKey["source"]) => (source === "panel" ? "از 
 export function ModelManager() {
   const [keys, setKeys] = useState<ModelKey[] | null>(null);
   const [masterKeyConfigured, setMasterKeyConfigured] = useState(true);
+  const [overridesEnabled, setOverridesEnabled] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -61,12 +62,13 @@ export function ModelManager() {
       .then(async (res) => {
         if (res.status === 401) throw new Error("دسترسی مدیر لازم است.");
         if (!res.ok) throw new Error(`خطای سرور (${res.status})`);
-        return (await res.json()) as { masterKeyConfigured: boolean; keys: ModelKey[] };
+        return (await res.json()) as { masterKeyConfigured: boolean; overridesEnabled: boolean; keys: ModelKey[] };
       })
       .then((body) => {
         if (!alive) return;
         setKeys(body.keys);
         setMasterKeyConfigured(body.masterKeyConfigured);
+        setOverridesEnabled(body.overridesEnabled ?? true);
         setError(null);
       })
       .catch((err: unknown) => {
@@ -187,11 +189,11 @@ export function ModelManager() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
-              <code dir="ltr" className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] font-bold text-[#ffd54a]">{item.key}</code>
+              <span className="text-[11px] font-extrabold text-slate-100">{item.label}</span>
               {sourcePill(item)}
               {item.secret && <StatusPill value="محرمانه" tone="neutral" />}
             </span>
-            <span className="mt-0.5 block text-[10px] text-slate-500">{item.label}</span>
+            <code dir="ltr" className="mt-0.5 block text-left text-[9px] text-slate-500">{item.key}</code>
             {!item.secret && item.value !== undefined && <span dir="ltr" className="mt-0.5 block truncate text-left text-[11px] font-bold text-slate-300">{item.value}</span>}
             {!item.secret && item.value === undefined && <span className="mt-0.5 block text-[10px] text-slate-600">تنظیم نشده</span>}
           </span>
@@ -316,6 +318,11 @@ export function ModelManager() {
       {!masterKeyConfigured && (
         <p className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4 text-[11px] leading-6 text-amber-200/90">
           ویرایش از پنل غیرفعال است؛ <code dir="ltr">CONFIG_MASTER_KEY</code> روی سرور تنظیم نشده. خواندن و «تست» کار می‌کند؛ برای تغییر باید آن را روی سرور بگذاری.
+        </p>
+      )}
+      {masterKeyConfigured && !overridesEnabled && (
+        <p className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4 text-[11px] leading-6 text-amber-200/90">
+          سوییچ «تغییر متغیرهای محیطی از پنل» در صفحهٔ <strong>متغیرهای محیطی</strong> خاموش است؛ مقادیر ذخیره‌شده اعمال نمی‌شوند. روشنش کن تا این صفحه هم دوباره اعمال شود.
         </p>
       )}
 
