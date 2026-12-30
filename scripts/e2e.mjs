@@ -399,6 +399,19 @@ await test("consult form validates, submits and can be cancelled; support ticket
   await see(page, "پیامت ثبت شد.");
 });
 
+await test("auth: one-tap demo login enters without typing the code", async (page) => {
+  await go(page, "/login");
+  await page.getByLabel("شماره موبایل").fill("09130000000");
+  await button(page, "دریافت کد").click();
+  await page.getByTestId("otp-demo-code").waitFor();
+  await page.getByRole("button", { name: /ورود خودکار/ }).click();
+  await page.waitForURL(BASE + "/");
+  // The demo account signs out again so later tests start clean.
+  await go(page, "/profile");
+  await button(page, "خروج از حساب").click();
+  await page.getByRole("link", { name: "ورود", exact: true }).waitFor();
+});
+
 await test("auth: phone validation, wrong code, sign in, sign out, telegram", async (page) => {
   await go(page, "/login");
   await button(page, "دریافت کد").click();
