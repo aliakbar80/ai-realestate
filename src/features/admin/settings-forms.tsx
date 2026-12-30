@@ -1,150 +1,243 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Field, Input, Textarea } from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toEnglishDigits } from "@/lib/format";
 import { useAdminStore } from "@/stores/admin-store";
 import { useUiStore } from "@/stores/ui-store";
+import type { AdminSettings, ChatbotSettings, ChatLimitSettings, GuardrailsSettings, PromoSettings } from "@/server/defaults";
+import { AdminButton, AdminInput, AdminLabel, AdminTextarea, Empty, Spinner } from "./ui";
+import { putAdminSettings } from "./use-admin-data";
 
-const saved = () => useUiStore.getState().showToast("ذخیره شد");
+const saved = () => useUiStore.getState().showToast("ذخیره شد و روی سرور اعمال شد.");
+const failed = (message: string) => useUiStore.getState().showToast(message);
 
-function Facts({ items }: { items: [string, string][] }) {
-  return (
-    <Card>
-      <dl className="space-y-3 text-[13px]">
-        {items.map(([term, value]) => (
-          <div key={term} className="flex flex-wrap justify-between gap-x-4">
-            <dt className="text-muted">{term}</dt>
-            <dd className="font-bold">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </Card>
-  );
+/** Loads live admin settings from the API; falls back to the store only while loading. */
+function useLiveSettings() {
+  const [live, setLive] = useState<AdminSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/admin/settings", { cache: "no-store" });
+        if (res.status === 401) throw new Error("دسترسی مدیر لازم است.");
+        if (!res.ok) throw new Error(`خطای سرور (${res.status})`);
+        const body = (await res.json()) as AdminSettings;
+        if (cancelled) return;
+        setLive(body);
+        useAdminStore.getState().applyServer(body);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "بارگذاری ناموفق بود");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return { live, error };
 }
 
-function Form({ onSubmit, label, children }: { onSubmit: () => void; label: string; children: ReactNode }) {
-  const submit = (event: FormEvent) => {
+function Shell({ label, onSubmit, children }: { label: string; onSubmit: () => void | Promise<void>; children: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    onSubmit();
+    setBusy(true);
+    try {
+      await onSubmit();
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <form noValidate onSubmit={submit} className="space-y-4">
       {children}
-      <Button type="submit">{label}</Button>
+      <AdminButton type="submit" disabled={busy}>
+        {busy ? "در حال ذخیره…" : label}
+      </AdminButton>
     </form>
   );
 }
 
-export function ChatbotForm() {
-  const [draft, setDraft] = useState(useAdminStore.getState().chatbot);
-  const [error, setError] = useState("");
+function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <Form
-      label="ذخیره تنظیمات چت‌بات"
-      onSubmit={() => {
-        if (!draft.welcome.trim()) return setError("پیام خوش‌آمد را بنویس.");
-        setError("");
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-start"
+    >
+      <span className="text-xs font-bold text-slate-200">{label}</span>
+      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? "bg-[#ffc501]" : "bg-slate-600"}`}>
+        <span className={`absolute top-1 size-4 rounded-full bg-white transition-all ${checked ? "right-6" : "right-1"}`} />
+      </span>
+    </button>
+  );
+}
+
+function Loading() {
+  return <Spinner label="در حال خواندن تنظیمات زندهٔ سرور…" />;
+}
+
+function ErrorNote({ message }: { message: string }) {
+  return <Empty>{message}</Empty>;
+}
+
+export function ChatbotForm() {
+  const { live, error } = useLiveSettings();
+  if (error) return <ErrorNote message={error} />;
+  if (!live) return <Loading />;
+  return <ChatbotFormInner key={JSON.stringify(live.chatbot)} initial={live.chatbot} />;
+}
+
+function ChatbotFormInner({ initial }: { initial: ChatbotSettings }) {
+  const [draft, setDraft] = useState(initial);
+  return (
+    <Shell
+      label="ذخیرهٔ دستیار هوشمند"
+      onSubmit={async () => {
+        if (!draft.welcome.trim()) return failed("پیام خوش‌آمد را بنویس.");
+        if (!draft.name.trim()) return failed("نام دستیار را بنویس.");
+        const result = await putAdminSettings({ chatbot: draft });
+        if (!result.ok) return failed(result.message);
         useAdminStore.getState().setChatbot(draft);
         saved();
       }}
     >
-      <Switch label="دستیار فعال" checked={draft.active} onChange={(active) => setDraft({ ...draft, active })} />
-      <Field label="پیام خوش‌آمد" error={error}>
-        {(a11y) => <Textarea {...a11y} value={draft.welcome} onChange={(e) => setDraft({ ...draft, welcome: e.target.value })} />}
-      </Field>
-      <Field label="دستور پایهٔ پاسخ‌گویی" hint="در نسخهٔ نمایشی روی پاسخ‌های نمونه اثری ندارد.">
-        {(a11y) => <Textarea {...a11y} value={draft.instruction} onChange={(e) => setDraft({ ...draft, instruction: e.target.value })} />}
-      </Field>
-      <h3 className="font-extrabold">منابع دادهٔ اولیه</h3>
-      <Facts
-        items={[
-          ["فقط داده‌های تأییدشده", "محله‌ها، امکانات و قیمت‌های منتشرشده"],
-          ["منابع تکمیلی", "راهنمای خرید و پرسش‌های رایج"],
-          ["در صورت نبود داده", "اعلام کمبود داده؛ بدون حدس قیمت"],
-        ]}
-      />
-    </Form>
+      <Switch label="دستیار فعال است" checked={draft.active} onChange={(active) => setDraft({ ...draft, active })} />
+      <label className="block">
+        <AdminLabel>نام دستیار</AdminLabel>
+        <AdminInput dir="auto" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+      </label>
+      <label className="block">
+        <AdminLabel>حوزهٔ تخصص</AdminLabel>
+        <AdminInput value={draft.expertise} onChange={(e) => setDraft({ ...draft, expertise: e.target.value })} />
+      </label>
+      <label className="block">
+        <AdminLabel>سبک پاسخ</AdminLabel>
+        <AdminInput value={draft.style} onChange={(e) => setDraft({ ...draft, style: e.target.value })} placeholder="مثلاً: کوتاه، بدون تضمین سود" />
+      </label>
+      <label className="block">
+        <AdminLabel>پیام خوش‌آمد</AdminLabel>
+        <AdminTextarea value={draft.welcome} onChange={(e) => setDraft({ ...draft, welcome: e.target.value })} />
+      </label>
+      <label className="block">
+        <AdminLabel>دستور پایهٔ پاسخ‌گویی (به پرامپت سیستم اضافه می‌شود)</AdminLabel>
+        <AdminTextarea value={draft.instruction} onChange={(e) => setDraft({ ...draft, instruction: e.target.value })} />
+      </label>
+      <p className="text-[10px] leading-5 text-slate-500">
+        این مقادیر در همان لحظه روی مسیر واقعی چت اعمال می‌شوند؛ نیازی به انتشار مجدد نیست. قیمت‌ها و اعداد همچنان فقط از بستهٔ دادهٔ سرور می‌آیند.
+      </p>
+    </Shell>
+  );
+}
+
+export function GuardrailsForm() {
+  const { live, error } = useLiveSettings();
+  if (error) return <ErrorNote message={error} />;
+  if (!live) return <Loading />;
+  return <GuardrailsFormInner key={JSON.stringify(live.guardrails)} initial={live.guardrails} />;
+}
+
+function GuardrailsFormInner({ initial }: { initial: GuardrailsSettings }) {
+  const [draft, setDraft] = useState(initial);
+  return (
+    <Shell
+      label="ذخیرهٔ گاردریل‌ها"
+      onSubmit={async () => {
+        const result = await putAdminSettings({ guardrails: draft });
+        if (!result.ok) return failed(result.message);
+        useAdminStore.getState().setGuardrails(draft);
+        saved();
+      }}
+    >
+      <Switch label="مسدودسازی تزریق پرامپت (سمت سرور، پیش از مدل)" checked={draft.promptInjectionBlock} onChange={(promptInjectionBlock) => setDraft({ ...draft, promptInjectionBlock })} />
+      <Switch label="یادآوری اینکه قیمت‌ها نمونه و غیرالزام‌آورند" checked={draft.priceDisclaimer} onChange={(priceDisclaimer) => setDraft({ ...draft, priceDisclaimer })} />
+      <p className="text-[10px] leading-5 text-slate-500">
+        گاردریل تزریق پرامپت در «مسیر» چت اجرا می‌شود: وقتی الگوی حمله تشخیص داده شود، اصلاً مدلی فراخوانی نمی‌شود و پاسخ ثابت بازمی‌گردد. این یک فیلتر قطعی است، نه قول مدل.
+      </p>
+    </Shell>
   );
 }
 
 export function ChatLimitForm() {
-  const limit = useAdminStore.getState().limit;
-  const [free, setFree] = useState(String(limit.freeMessages));
-  const [warnAt, setWarnAt] = useState(String(limit.warnAt));
-  const [error, setError] = useState("");
+  const { live, error } = useLiveSettings();
+  if (error) return <ErrorNote message={error} />;
+  if (!live) return <Loading />;
+  return <ChatLimitFormInner key={JSON.stringify(live.limit)} initial={live.limit} />;
+}
+
+function ChatLimitFormInner({ initial }: { initial: ChatLimitSettings }) {
+  const [free, setFree] = useState(String(initial.freeMessages));
+  const [warnAt, setWarnAt] = useState(String(initial.warnAt));
   return (
-    <Form
-      label="ذخیره سقف چت"
-      onSubmit={() => {
+    <Shell
+      label="ذخیرهٔ سقف چت"
+      onSubmit={async () => {
         const freeMessages = Number(toEnglishDigits(free));
         const warn = Number(toEnglishDigits(warnAt));
-        if (!Number.isInteger(freeMessages) || freeMessages < 1 || freeMessages > 1000) return setError("عددی بین ۱ تا ۱۰۰۰ وارد کن.");
-        if (!Number.isInteger(warn) || warn < 0 || warn >= freeMessages) return setError("هشدار باید کمتر از تعداد پیام رایگان باشد.");
-        setError("");
-        useAdminStore.getState().setLimit({ freeMessages, warnAt: warn });
+        if (!Number.isInteger(freeMessages) || freeMessages < 0 || freeMessages > 1000) return failed("عددی بین ۰ تا ۱۰۰۰ وارد کن.");
+        if (!Number.isInteger(warn) || warn < 0 || warn >= Math.max(freeMessages, 1)) return failed("هشدار باید کمتر از تعداد پیام رایگان باشد.");
+        const next = { freeMessages, warnAt: warn };
+        const result = await putAdminSettings({ limit: next });
+        if (!result.ok) return failed(result.message);
+        useAdminStore.getState().setLimit(next);
         saved();
       }}
     >
-      <Field label="تعداد پیام رایگان" error={error}>
-        {(a11y) => <Input {...a11y} inputMode="numeric" value={free} onChange={(e) => setFree(e.target.value)} />}
-      </Field>
-      <Field label="نمایش هشدار وقتی این تعداد پیام باقی مانده">
-        {(a11y) => <Input {...a11y} inputMode="numeric" value={warnAt} onChange={(e) => setWarnAt(e.target.value)} />}
-      </Field>
-      <Facts
-        items={[
-          ["پس از پایان سهمیه", "کاربر تا فعال شدن اشتراک متوقف می‌شود"],
-          ["دامنهٔ شمارش", "برای هر حساب، بدون بازنشانی"],
-          ["مسیر ادامه", "طرح‌های اشتراک vahidi ai"],
-          ["بازگشت پس از خرید", "ادامهٔ همان گفتگو"],
-        ]}
-      />
-      <p className="text-xs leading-6 text-muted">
-        فقط پیام‌های پذیرفته‌شده محاسبه می‌شوند و گفتگوهای قبلی قابل خواندن می‌مانند. اشتراک با خرید دوره فرق دارد: خرید دوره از سایت ارائه‌دهنده سهمیه را باز نمی‌کند.
-      </p>
-    </Form>
+      <label className="block">
+        <AdminLabel>تعداد پیام رایگان برای هر حساب</AdminLabel>
+        <AdminInput inputMode="numeric" value={free} onChange={(e) => setFree(e.target.value)} />
+      </label>
+      <label className="block">
+        <AdminLabel>نمایش هشدار وقتی این تعداد پیام باقی مانده</AdminLabel>
+        <AdminInput inputMode="numeric" value={warnAt} onChange={(e) => setWarnAt(e.target.value)} />
+      </label>
+      <p className="text-[10px] leading-5 text-slate-500">فقط پیام‌های پذیرفته‌شده محاسبه می‌شوند. خرید دوره، سهمیهٔ چت را باز نمی‌کند.</p>
+    </Shell>
   );
 }
 
 export function CoursePromoForm() {
-  const [draft, setDraft] = useState(useAdminStore.getState().promo);
-  const [error, setError] = useState("");
-  const text = (key: "title" | "text" | "url" | "button") => (value: string) => setDraft({ ...draft, [key]: value });
+  const { live, error } = useLiveSettings();
+  if (error) return <ErrorNote message={error} />;
+  if (!live) return <Loading />;
+  return <CoursePromoFormInner key={JSON.stringify(live.promo)} initial={live.promo} />;
+}
+
+function CoursePromoFormInner({ initial }: { initial: PromoSettings }) {
+  const [draft, setDraft] = useState(initial);
+  const set = (key: keyof PromoSettings) => (value: string) => setDraft({ ...draft, [key]: value });
   return (
-    <Form
-      label="ذخیره معرفی دوره"
-      onSubmit={() => {
-        if (!draft.title.trim() || !draft.text.trim() || !draft.button.trim()) return setError("عنوان، متن و دکمه را کامل کن.");
-        if (!/^https:\/\/\S+$/.test(draft.url.trim())) return setError("نشانی صفحهٔ خرید باید با https شروع شود.");
-        setError("");
-        useAdminStore.getState().setPromo({ ...draft, url: draft.url.trim() });
+    <Shell
+      label="ذخیرهٔ معرفی دوره"
+      onSubmit={async () => {
+        if (!draft.title.trim() || !draft.text.trim() || !draft.button.trim()) return failed("عنوان، متن و دکمه را کامل کن.");
+        if (!/^https:\/\/\S+$/.test(draft.url.trim())) return failed("نشانی باید با https شروع شود.");
+        const next = { ...draft, url: draft.url.trim() };
+        const result = await putAdminSettings({ promo: next });
+        if (!result.ok) return failed(result.message);
+        useAdminStore.getState().setPromo(next);
         saved();
       }}
     >
-      <Switch label="معرفی خودکار" checked={draft.enabled} onChange={(enabled) => setDraft({ ...draft, enabled })} />
-      <Field label="عنوان کارت" error={error}>
-        {(a11y) => <Input {...a11y} value={draft.title} onChange={(e) => text("title")(e.target.value)} />}
-      </Field>
-      <Field label="متن کارت" hint="متن نمایشی تبلیغ است؛ دوره‌ای در کاتالوگ ثبت نمی‌شود.">
-        {(a11y) => <Textarea {...a11y} value={draft.text} onChange={(e) => text("text")(e.target.value)} />}
-      </Field>
-      <Field label="نشانی صفحهٔ خرید ارائه‌دهنده">
-        {(a11y) => <Input {...a11y} dir="ltr" inputMode="url" value={draft.url} onChange={(e) => text("url")(e.target.value)} />}
-      </Field>
-      <Field label="عنوان دکمه">
-        {(a11y) => <Input {...a11y} value={draft.button} onChange={(e) => text("button")(e.target.value)} />}
-      </Field>
-      <Facts
-        items={[
-          ["زمان و تکرار", "بعد از پاسخ به پیام مرتبط؛ حداکثر ۱ بار در گفتگو"],
-          ["اگر کاربر پیشنهاد خودکار را خاموش کند", "تبلیغ نمایش داده نمی‌شود"],
-          ["پرداخت", "در سایت ارائه‌دهنده، نه داخل vahidi ai"],
-        ]}
-      />
-    </Form>
+      <Switch label="نمایش کارت معرفی دوره در چت" checked={draft.enabled} onChange={(enabled) => setDraft({ ...draft, enabled })} />
+      <label className="block">
+        <AdminLabel>عنوان کارت</AdminLabel>
+        <AdminInput value={draft.title} onChange={(e) => set("title")(e.target.value)} />
+      </label>
+      <label className="block">
+        <AdminLabel>متن کارت</AdminLabel>
+        <AdminTextarea value={draft.text} onChange={(e) => set("text")(e.target.value)} />
+      </label>
+      <label className="block">
+        <AdminLabel>نشانی صفحهٔ خرید</AdminLabel>
+        <AdminInput dir="ltr" inputMode="url" value={draft.url} onChange={(e) => set("url")(e.target.value)} />
+      </label>
+      <label className="block">
+        <AdminLabel>عنوان دکمه</AdminLabel>
+        <AdminInput value={draft.button} onChange={(e) => set("button")(e.target.value)} />
+      </label>
+    </Shell>
   );
 }

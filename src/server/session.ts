@@ -54,6 +54,15 @@ export async function currentUser(): Promise<UserRow> {
   return user;
 }
 
+/** Read-only: the signed-in user's id, or null. Never creates a session (unlike `currentUser`). */
+export async function peekCurrentUserId(): Promise<string | null> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const row = await one<{ user_id: string }>("SELECT user_id FROM sessions WHERE token = ?", [token]);
+  return row?.user_id ?? null;
+}
+
 /**
  * Points the browser at another account. A guest that signs up keeps its own id
  * instead, so this is only for a phone that already has an account. The old

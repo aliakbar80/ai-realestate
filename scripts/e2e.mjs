@@ -18,7 +18,7 @@ const ROUTES = [
   "/market", "/consult", "/consult/status", "/courses", "/courses/first-smart-buy", "/courses/first-smart-buy/preview",
   "/checkout", "/checkout/success", "/my-courses", "/history", "/profile", "/profile/assets", "/settings", "/reports",
   "/plans", "/orders", "/support", "/saved", "/notifications", "/login", "/login/otp", "/login/telegram",
-  "/admin", ...["geography", "prices", "crawler", "import", "chatbot", "ranking", "chat-limit", "course-promo", "users", "consultants", "sales", "content", "support", "reports", "security"].map((s) => `/admin/${s}`),
+  "/admin", ...["dashboard", "chatbot", "chat-limit", "guardrails", "knowledge", "course-promo", "playground", "ai-logs", "users", "orders", "tickets", "consults", "reports"].map((s) => `/admin/${s}`),
 ];
 const VIEWPORTS = { mobile: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
 
@@ -29,9 +29,13 @@ const DEFAULT_ADMIN = {
     active: true,
     welcome: "سلام! برای خرید یا سرمایه‌گذاری در ملک دنبال چه کمکی هستی؟",
     instruction: "هدف و بودجه را بپرس؛ تاریخ و منبع قیمت را نشان بده و برآورد را از قیمت قطعی متمایز کن.",
+    name: "vahidi ai",
+    expertise: "مشاورهٔ خرید و سرمایه‌گذاری ملک",
+    style: "کوتاه، صریح و محافظه‌کار؛ بدون تضمین سود و بدون حدس قیمت",
   },
   limit: { freeMessages: 5, warnAt: 1 },
   promo: { enabled: true, title: "اولین خرید هوشمند", text: "پیش از بازدید، بودجه و معیارهای انتخاب محله را یاد بگیر.", url: "https://example.com/course", button: "خرید در سایت دوره" },
+  guardrails: { promptInjectionBlock: true, priceDisclaimer: true },
 };
 {
   const response = await fetch(`${BASE}/api/admin/settings`, {
@@ -689,22 +693,23 @@ await test("admin: separate shell; settings change the chat", async (page) => {
   await go(page, "/admin");
   assert.equal(await page.getByRole("navigation", { name: "ناوبری اصلی" }).count(), 0);
   const nav = page.getByRole("navigation", { name: "ناوبری مدیریت" });
-  assert.equal(await nav.getByRole("link").count(), 16);
-  await link(page, "بازبینی داده‌ها").click();
-  await page.waitForURL(/\/admin\/prices$/);
-  await nav.getByRole("link", { name: "سقف چت و اشتراک" }).click();
+  assert.equal(await nav.getByRole("link").count(), 13);
+  await nav.getByRole("link", { name: "داشبورد" }).click();
+  await page.waitForURL(/\/admin\/dashboard$/);
+  await see(page, "داشبورد مدیریت vahidi ai");
+  await nav.getByRole("link", { name: "سقف گفتگو" }).click();
   await page.getByLabel("تعداد پیام رایگان").fill("۱");
   await button(page, "ذخیره سقف چت").click();
   await see(page, "هشدار باید کمتر");
   await page.getByLabel("نمایش هشدار وقتی این تعداد پیام باقی مانده").fill("0");
   await button(page, "ذخیره سقف چت").click();
   await see(page, "ذخیره شد");
-  await nav.getByRole("link", { name: "معرفی دوره در چت" }).click();
+  await nav.getByRole("link", { name: "معرفی دوره", exact: true }).click();
   await page.getByLabel("عنوان کارت").fill("دورهٔ آزمایشی ادمین");
-  await page.getByLabel("نشانی صفحهٔ خرید ارائه‌دهنده").fill("javascript:alert(1)");
+  await page.getByLabel("نشانی صفحهٔ خرید").fill("javascript:alert(1)");
   await button(page, "ذخیره معرفی دوره").click();
   await see(page, "باید با https شروع شود");
-  await page.getByLabel("نشانی صفحهٔ خرید ارائه‌دهنده").fill("https://example.com/x");
+  await page.getByLabel("نشانی صفحهٔ خرید").fill("https://example.com/x");
   await button(page, "ذخیره معرفی دوره").click();
   await see(page, "ذخیره شد");
   await go(page, "/chat");

@@ -1,16 +1,17 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { STORAGE_PREFIX } from "@/constants/app";
-import { DEFAULT_ADMIN, type AdminSettings, type ChatbotSettings, type ChatLimitSettings, type PromoSettings } from "@/server/defaults";
+import { DEFAULT_ADMIN, type AdminSettings, type ChatbotSettings, type ChatLimitSettings, type GuardrailsSettings, type PromoSettings } from "@/server/defaults";
 import { jsonStorage } from "./storage";
 import { syncAdmin } from "./sync";
 
-export type { ChatbotSettings, ChatLimitSettings, PromoSettings };
+export type { ChatbotSettings, ChatLimitSettings, GuardrailsSettings, PromoSettings };
 
 interface AdminState extends AdminSettings {
   setChatbot: (chatbot: ChatbotSettings) => void;
   setLimit: (limit: ChatLimitSettings) => void;
   setPromo: (promo: PromoSettings) => void;
+  setGuardrails: (guardrails: GuardrailsSettings) => void;
   applyServer: (settings: AdminSettings) => void;
 }
 
@@ -30,6 +31,10 @@ export const useAdminStore = create<AdminState>()(
       setPromo: (promo) => {
         set({ promo });
         syncAdmin({ promo });
+      },
+      setGuardrails: (guardrails) => {
+        set({ guardrails });
+        syncAdmin({ guardrails });
       },
       applyServer: (settings) => set(settings),
     }),

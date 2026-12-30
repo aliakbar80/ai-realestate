@@ -3,7 +3,7 @@
  * version whenever a column changes: an old database refuses to open instead of
  * half-working.
  */
-export const SCHEMA_VERSION = "4";
+export const SCHEMA_VERSION = "6";
 
 export const TABLES = [
   "users",
@@ -22,6 +22,9 @@ export const TABLES = [
   "notifications",
   "reports",
   "admin_settings",
+  "knowledge_docs",
+  "admin_audit",
+  "chat_logs",
   "catalog",
   "meta",
 ] as const;
@@ -180,6 +183,38 @@ CREATE TABLE IF NOT EXISTS admin_settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS admin_audit (
+  id         TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  actor      TEXT NOT NULL,
+  action     TEXT NOT NULL,
+  detail     TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS admin_audit_by_time ON admin_audit(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS chat_logs (
+  id           TEXT PRIMARY KEY,
+  created_at   TEXT NOT NULL,
+  outcome      TEXT NOT NULL,
+  model        TEXT,
+  fell_back    INTEGER NOT NULL DEFAULT 0,
+  chars_in     INTEGER NOT NULL DEFAULT 0,
+  chars_out    INTEGER NOT NULL DEFAULT 0,
+  duration_ms  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS chat_logs_by_time ON chat_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS knowledge_docs (
+  id         TEXT PRIMARY KEY,
+  title      TEXT NOT NULL,
+  content    TEXT NOT NULL,
+  tags       TEXT NOT NULL DEFAULT '[]',
+  status     TEXT NOT NULL DEFAULT 'published',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS knowledge_by_status ON knowledge_docs(status, updated_at);
 
 CREATE TABLE IF NOT EXISTS catalog (
   kind     TEXT NOT NULL,

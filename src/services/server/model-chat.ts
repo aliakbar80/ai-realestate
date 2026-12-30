@@ -21,6 +21,10 @@ export interface ModelRequest {
   event?: "profile-saved";
   /** Tags a power card with the profile it was computed from, so a stale budget is not reused. */
   profileKey: string;
+  /** Admin-controlled extra lines appended to the system prompt (identity, instructions, guardrails, knowledge). */
+  systemExtra?: string;
+  /** Filled once a model accepts the request — used for logs, never for behaviour. */
+  onMeta?: (meta: { model: string; fellBack: boolean }) => void;
 }
 
 const SYSTEM = `تو «vahidi ai»، مشاور خرید و اجارهٔ ملک هستی و فقط فارسی جواب می‌دهی.
@@ -88,6 +92,7 @@ export async function* modelReply(client: OpenAI, models: string[], request: Mod
         SYSTEM +
         (request.detailed ? "\n- توضیح را کامل‌تر بده و فرض‌ها را بگو." : "\n- کوتاه جواب بده: حداکثر چهار جمله.") +
         (request.voice ? VOICE : "") +
+        (request.systemExtra ? `\n${request.systemExtra}` : "") +
         `\n\nداده‌های همراه درخواست (JSON):\n${request.facts}`,
     },
     ...request.history,
@@ -99,9 +104,11 @@ export async function* modelReply(client: OpenAI, models: string[], request: Mod
     },
   ];
 
+  let usedIndex = 0;
   const open = async (index: number) => {
     const model = models[index]!;
     try {
+      usedIndex = index;
       return await client.chat.completions.create({ model, messages, tools: [SHOW_CARDS], tool_choice: "auto", stream: true, ...tuning(model) }, { signal });
     } catch (error) {
       if (signal?.aborted || index + 1 >= models.length) throw error;
@@ -111,6 +118,7 @@ export async function* modelReply(client: OpenAI, models: string[], request: Mod
   };
 
   const stream = await open(0);
+  request.onMeta?.({ model: models[usedIndex]!, fellBack: usedIndex > 0 });
   const calls: { name: string; args: string }[] = [];
   /** Cards the model wrote into its words (instead of calling the tool) are caught here. */
   const inline = cardText();

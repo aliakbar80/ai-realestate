@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { AdminPage } from "@/features/admin/admin-page";
+import { redirect } from "next/navigation";
+import { routes } from "@/constants/routes";
 
 export const metadata: Metadata = { title: "مدیریت" };
 
 export default function Page() {
-  return <AdminPage slug="" />;
+  redirect(routes.adminSection("dashboard"));
 }
