@@ -1,41 +1,23 @@
 /**
- * Persian speech-to-text. Chrome and Edge recognise Persian themselves (free). Safari and
- * iPhone have no Persian recognition, and Firefox's needs a large download with no promised
- * Persian quality, so those record the sound and our server writes it down.
+ * Persian speech-to-text, fully server-side: the microphone is captured as raw mono
+ * 16 kHz float32 PCM in the browser and written down by the TinyASR engine on our server
+ * (Telegram's open-source recognizer, models on-device there). No Chrome/Edge recognition,
+ * no external STT service, no key when the sidecar is installed.
  */
-interface Recognition {
-  lang: string;
-  interimResults: boolean;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-  abort(): void;
-}
-
-type RecognitionWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+import { PcmCapture, browserCanCapture, hasMinimumSpeech } from "./pcm-capture";
+import { PCM_CONTENT_TYPE } from "./pcm";
 
 const ERRORS: Record<string, string> = {
   "not-allowed": "اجازه استفاده از میکروفون داده نشد.",
   "audio-capture": "میکروفونی پیدا نشد.",
   "no-speech": "صدایی نشنیدم؛ دوباره امتحان کن.",
 };
-/** The browser's recognition can't work here: record instead from now on. */
-const UNUSABLE = ["network", "service-not-allowed", "language-not-supported"];
 const MAX_RECORDING = 60_000;
 
-let nativeBroken = false;
-
-/**
- * - `silent`: nothing was said before the stop (browsers end on silence); just listen again.
- * - `blocked`: no microphone or no permission; asking again will not help.
- * - `unavailable`: the recogniser or the server failed; worth one more try, and worth telling.
- */
 export type DictationError = "silent" | "blocked" | "unavailable";
 
 interface Handlers {
-  /** The words heard so far (only the browser's own recognition reports them live). */
+  /** The words heard so far — server-side recognition reports words only at the end, so this fires once. */
   onText: (text: string) => void;
   /** Recording is over and is being turned into text. */
   onProcessing: () => void;
@@ -48,104 +30,84 @@ export interface Dictation {
   abort: () => void;
 }
 
-/** Starts listening, or returns null when the browser can't. */
+/** Starts listening, or returns null when this device can't capture microphone audio at all. */
 export function dictate(handlers: Handlers): Dictation | null {
-  const source = window as RecognitionWindow;
-  const Engine = source.SpeechRecognition ?? source.webkitSpeechRecognition;
-  const chromium = navigator.vendor === "Google Inc.";
-  if (Engine && chromium && !nativeBroken) {
-    const native = recognise(new Engine(), handlers);
-    if (native) return native;
-  }
+  if (!browserCanCapture()) return null;
   return record(handlers);
 }
 
-function recognise(recognition: Recognition, { onText, onEnd, onError }: Handlers): Dictation | null {
-  recognition.lang = "fa-IR";
-  recognition.interimResults = true;
-  let text = "";
-  let failed = false;
-  recognition.onresult = ({ results }) => {
-    text = Array.from(results, (result) => result[0]?.transcript ?? "").join("").trim();
-    onText(text);
-  };
-  recognition.onerror = ({ error }) => {
-    failed = true;
-    if (error === "aborted") return;
-    if (error === "no-speech") return onError(ERRORS["no-speech"]!, "silent");
-    if (error === "not-allowed" || error === "audio-capture") return onError(ERRORS[error]!, "blocked");
-    if (UNUSABLE.includes(error)) {
-      nativeBroken = true;
-      onError("تشخیص گفتار مرورگر در دسترس نیست؛ از این به بعد صدایت ضبط و متن می‌شود.", "unavailable");
-    } else onError("تشخیص گفتار ناموفق بود.", "unavailable");
-  };
-  recognition.onend = () => onEnd(failed ? "" : text);
-  try {
-    recognition.start();
-  } catch {
-    return null;
-  }
-  return { stop: () => recognition.stop(), abort: () => ((failed = true), recognition.abort()) };
-}
-
-function record({ onProcessing, onEnd, onError }: Handlers): Dictation | null {
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return null;
-  let recorder: MediaRecorder | null = null;
+function record({ onText, onProcessing, onEnd, onError }: Handlers): Dictation {
+  const capture = new PcmCapture();
+  capture.onEndpoint = () => stop();
   let stopped = false;
   let aborted = false;
+  let finished = false;
+  let processing = false;
   const request = new AbortController();
+  const limit = setTimeout(() => stop(), MAX_RECORDING);
+
   const fail = (message: string, kind: DictationError) => {
-    if (aborted) return;
+    if (aborted || finished) return;
+    finished = true;
+    clearTimeout(limit);
     onError(message, kind);
     onEnd("");
   };
 
-  const stop = () => {
-    stopped = true;
-    if (recorder?.state === "recording") recorder.stop();
+  const finish = async () => {
+    if (processing || finished) return;
+    processing = true;
+    clearTimeout(limit);
+    const pcm = await capture.stop().catch(() => null);
+    if (aborted || finished) return;
+    if (!pcm || !hasMinimumSpeech(pcm.length)) return fail(ERRORS["no-speech"]!, "silent");
+    onProcessing();
+    try {
+      const response = await fetch("/api/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": PCM_CONTENT_TYPE },
+        body: pcm.buffer as ArrayBuffer,
+        signal: request.signal,
+      });
+      if (response.status === 204) return fail("تبدیل صدا به متن روی سرور راه‌اندازی نشده است؛ پیامت را بنویس.", "blocked");
+      if (response.status === 400) return fail("فرمت صدا نامعتبر بود.", "unavailable");
+      if (!response.ok) throw new Error(`transcribe ${response.status}`);
+      const { text } = (await response.json()) as { text: string };
+      if (!text?.trim()) return fail(ERRORS["no-speech"]!, "silent");
+      finished = true;
+      onText(text.trim());
+      onEnd(text.trim());
+    } catch {
+      fail("تبدیل صدا به متن ناموفق بود.", "unavailable");
+    }
   };
 
-  const start = async () => {
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (error) {
-      return fail((error as Error).name === "NotAllowedError" ? ERRORS["not-allowed"]! : ERRORS["audio-capture"]!, "blocked");
-    }
-    const release = () => stream.getTracks().forEach((track) => track.stop());
-    // Tapped again (or left) while the permission prompt was open.
-    if (stopped) return (release(), aborted ? undefined : onEnd(""));
-    const chunks: Blob[] = [];
-    recorder = new MediaRecorder(stream);
-    const limit = setTimeout(stop, MAX_RECORDING);
-    recorder.ondataavailable = (event) => chunks.push(event.data);
-    recorder.onstop = async () => {
-      clearTimeout(limit);
-      release();
-      if (aborted) return;
-      onProcessing();
-      try {
-        const body = new Blob(chunks, { type: recorder!.mimeType });
-        const response = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": body.type }, body, signal: request.signal });
-        if (response.status === 204) return fail("تبدیل صدا به متن روی سرور راه‌اندازی نشده است؛ پیامت را بنویس.", "blocked");
-        if (!response.ok) throw new Error(`transcribe ${response.status}`);
-        const { text } = (await response.json()) as { text: string };
-        if (!text) return fail(ERRORS["no-speech"]!, "silent");
-        onEnd(text);
-      } catch {
-        fail("تبدیل صدا به متن ناموفق بود.", "unavailable");
-      }
-    };
-    recorder.start();
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(limit);
+    void finish();
   };
-  void start().catch(() => fail("ضبط صدا ممکن نشد.", "blocked"));
+
+  void capture
+    .start()
+    .then(() => {
+      // Tapped "stop" while the permission prompt was open.
+      if (stopped) void finish();
+    })
+    .catch((error: unknown) => {
+      const name = (error as { name?: string })?.name;
+      fail(name === "NotAllowedError" ? ERRORS["not-allowed"]! : ERRORS["audio-capture"]!, "blocked");
+    });
 
   return {
     stop,
     abort: () => {
       aborted = true;
       request.abort();
-      stop();
+      clearTimeout(limit);
+      capture.abort();
+      finished = true;
     },
   };
 }

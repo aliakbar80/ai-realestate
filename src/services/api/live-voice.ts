@@ -1,7 +1,8 @@
 /**
- * A real voice conversation: the microphone writes the question down, the chat model answers,
- * and the reply is read aloud — free with the browser's own speech in Chrome and Edge, and
- * through our server key elsewhere. When neither can work, the scripted sample takes over.
+ * A real voice conversation: the microphone is captured as raw PCM and written down by the
+ * TinyASR engine on this server (no browser speech service), the chat model answers, and the
+ * reply is read aloud. When the server reports no speech-to-text engine, or the device can't
+ * capture audio at all, the scripted sample takes over.
  */
 import { currentQuota } from "@/features/chat/quota";
 import { dictate, type Dictation } from "@/lib/speech/dictation";
@@ -12,17 +13,12 @@ import { useUiStore } from "@/stores/ui-store";
 import type { ChatMessage, FinancialProfile } from "@/types";
 import type { ChatService, VoiceConnectOptions, VoiceEvent, VoiceService, VoiceSession } from "../types";
 
-type RecognitionWindow = Window & { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
-
-const hasRecognition = () => Boolean((window as RecognitionWindow).SpeechRecognition ?? (window as RecognitionWindow).webkitSpeechRecognition);
-/** Only Chromium's own recognition is used: it is the one that knows Persian on the device side. */
-const isChromium = () => navigator.vendor === "Google Inc.";
-const canRecord = () => Boolean(navigator.mediaDevices?.getUserMedia) && "MediaRecorder" in window;
-
-/** Chrome and Edge listen for free; elsewhere the server needs a speech-to-text key. */
+/** The microphone must be capturable here, and the server must report a speech-to-text engine. */
 export async function liveVoiceReady() {
-  if (isChromium() && hasRecognition()) return true;
-  if (!canRecord()) return false;
+  const canCapture =
+    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    Boolean(window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
+  if (!canCapture) return false;
   try {
     const response = await fetch("/api/voice", { cache: "no-store" });
     if (!response.ok) return false;

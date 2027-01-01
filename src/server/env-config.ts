@@ -41,7 +41,6 @@ export const ENV_KEYS: EnvKeyDef[] = [
   { key: "AI_BASE_URL", label: "نشانی پایهٔ API (OpenAI-compatible)", description: "پیش‌فرض: https://api.gapgpt.ir/v1 — http فقط برای میزبان محلی پذیرفته می‌شود.", secret: false, group: "هوش مصنوعی", type: "url", placeholder: "https://api.gapgpt.ir/v1" },
   { key: "AI_MODEL", label: "مدل اصلی چت", description: "مدلی که اول صدا زده می‌شود.", secret: false, group: "هوش مصنوعی", type: "model", placeholder: "gpt-6-luna" },
   { key: "AI_FALLBACK_MODEL", label: "مدل جایگزین چت", description: "وقتی مدل اصلی امتناع کند یا خطا بدهد.", secret: false, group: "هوش مصنوعی", type: "model", placeholder: "gapgpt/deepseek-v4.1-flash" },
-  { key: "AI_STT_MODEL", label: "مدل تبدیل گفتار به متن", description: "برای مرورگرهایی که خودشان فارسی را نمی‌نویسند.", secret: false, group: "هوش مصنوعی", type: "model", placeholder: "gapgpt/whisper-1" },
   // --- صدا ---
   { key: "TTS_PROVIDER", label: "ارائهٔ صدای خوانده‌شده", description: "edge (رایگان) | ttsmaker | gapgpt | off", secret: false, group: "صدا", type: "enum", options: ["edge", "ttsmaker", "gapgpt", "off"] },
   { key: "EDGE_TTS_VOICE", label: "صدای Edge", description: "fa-IR-DilaraNeural یا fa-IR-FaridNeural", secret: false, group: "صدا", type: "string", placeholder: "fa-IR-DilaraNeural" },

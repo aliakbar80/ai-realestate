@@ -1,0 +1,24 @@
+[Unit]
+Description=TinyASR HTTP adapter (Persian speech-to-text for the vahidi ai deployment)
+Documentation=https://github.com/aliakbar80/ai-realestate/blob/main/docs/tinyasr-migration.md
+After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=tinyasr
+Group=tinyasr
+WorkingDirectory=@TINYASR_HOME@
+Environment=TINYASR_PORT=@PORT@
+ExecStart=@TINYASR_HOME@/bin/tinyasr-httpd --host 127.0.0.1 --port @PORT@ --model @TINYASR_HOME@/models/@LANG@.tzf --vad @TINYASR_HOME@/models/silero_vad.onnx --threads @THREADS@
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=@TINYASR_HOME@
+
+[Install]
+WantedBy=multi-user.target

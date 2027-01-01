@@ -4,6 +4,7 @@ import { endpoint, json, readBody } from "@/server/http";
 import { requireAdmin } from "@/server/admin-guard";
 import { peekCurrentUserId } from "@/server/session";
 import { envList, masterKeyState, panelConfigEnabled, resolveConfig } from "@/server/env-config";
+import { tinyasrHealth } from "@/server/tinyasr";
 import { logAdminAction } from "@/server/repos/audit";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,6 @@ const MODEL_KEYS = new Set([
   "AI_BASE_URL",
   "AI_MODEL",
   "AI_FALLBACK_MODEL",
-  "AI_STT_MODEL",
   "TTS_PROVIDER",
   "EDGE_TTS_VOICE",
   "AI_TTS_MODEL",
@@ -61,7 +61,10 @@ export const POST = endpoint(async (request: Request) => {
   }
 
   if (action === "test-stt") {
-    return json({ ok: false, skipped: true, message: "تست خودکار STT نیازمند فایل صوتی واقعی است؛ از صفحهٔ «گفتگوی صوتی» امتحان کن. مدل فقط وقتی کلید هست ساخته می‌شود." });
+    const started = Date.now();
+    const health = await tinyasrHealth().catch(() => ({ ok: false as const }));
+    if (!health.ok) return json({ ok: false, message: "سایدکار TinyASR بالا نیست (یا TINYASR_URL خالی است). نصب: scripts/tinyasr-install.sh؛ صفحهٔ «گفتگوی صوتی» برای تست با صدای واقعی.", latencyMs: Date.now() - started });
+    return json({ ok: true, engine: "tinyasr", version: health.version ?? null, languages: health.languages ?? null, vad: health.vad ?? null, latencyMs: Date.now() - started, message: "موتور TinyASR بالاست؛ مدل فارسی و Silero VAD بارگذاری شده‌اند. تبدیل صدا را با صفحهٔ «گفتگوی صوتی» تأیید کن." });
   }
 
   if (action === "test-text") {
