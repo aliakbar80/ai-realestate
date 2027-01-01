@@ -696,6 +696,9 @@ await test("speak in the chat: words are transcribed, the reply is written and r
   // Default engine now: the browser's own SpeechRecognition (faked here). The server STT must NOT be called.
   let transcribeCalls = 0;
   await page.route("**/api/transcribe", (route) => { transcribeCalls += 1; return route.fulfill({ status: 204 }); });
+  // Keep TTS off the on-device engine so the fake device Persian voice reads the reply and window.spoken fills;
+  // with a real AudioContext tiny-ava would read it inaudibly instead (measured: it does synthesize and plays).
+  await page.route("**/models/tiny-tts/**", (route) => route.fulfill({ status: 404, body: "not installed" }));
   await page.addInitScript(fakeBrowserStt, "کدام محله به بودجه‌ام می‌خورد؟");
   await page.addInitScript(() => {
     window.spoken = [];
