@@ -130,11 +130,24 @@ async function open(viewport = "mobile", options = {}) {
 // Stub 404 there so the browser path fails fast and the server fallback is exercised
 // deterministically — the CI runner may or may not have built the model.
 const stubSttModels = (page) => page.route("**/models/**", (route) => route.fulfill({ status: 404, body: "not installed" }));
-// Headless Chromium ships a webkitSpeechRecognition constructor but no speech service: STT tests that
-// expect the tiny→server path remove it entirely so the browser-recognizer branch is skipped.
+// Headless Chrome has a real SpeechRecognition constructor but no usable speech service. Replacing the
+// constructor with one that fails instantly with "network" (defineProperty — plain assignment silently
+// no-ops on window accessor properties) makes dictation fall back to TinyASR exactly as designed,
+// and avoids depending on defineProperty(…, undefined) succeeding on a built-in.
 const noBrowserStt = () => {
-  Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true });
-  Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true });
+  class BrokenRecognition {
+    constructor() {
+      this.lang = "";
+      this.interimResults = false;
+      this.continuous = false;
+      this.maxAlternatives = 1;
+    }
+    start() { setTimeout(() => this.onerror?.({ error: "network" }), 30); }
+    stop() {}
+    abort() {}
+  }
+  Object.defineProperty(window, "SpeechRecognition", { value: BrokenRecognition, configurable: true, writable: true });
+  Object.defineProperty(window, "webkitSpeechRecognition", { value: BrokenRecognition, configurable: true, writable: true });
 };
 // A browser recognizer that just works: emits one final result, then ends (like a supported Chrome).
 const fakeBrowserStt = (text) => {
@@ -160,8 +173,9 @@ const fakeBrowserStt = (text) => {
     stop() { this.onend?.(); }
     abort() {}
   }
-  window.SpeechRecognition = FakeRecognition;
-  window.webkitSpeechRecognition = FakeRecognition;
+  // Plain assignment no-ops on window accessor properties — the fake must be installed with defineProperty.
+  Object.defineProperty(window, "SpeechRecognition", { value: FakeRecognition, configurable: true, writable: true });
+  Object.defineProperty(window, "webkitSpeechRecognition", { value: FakeRecognition, configurable: true, writable: true });
 };
 
 const go = async (page, path) => {
