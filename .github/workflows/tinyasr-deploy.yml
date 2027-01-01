@@ -1,0 +1,108 @@
+name: TinyASR voice engine
+
+# Deploys the TinyASR sidecar (Persian speech-to-text) onto the production host via its
+# self-hosted runner. The runner must live on the same machine as `next start`
+# (the adapter binds 127.0.0.1); Vercel-hosted deployments cannot reach it and will
+# fall back to GapGPT (if AI_API_KEY is set) or report stt:false.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/tinyasr-httpd/**"
+      - "scripts/tinyasr-install.sh"
+      - "scripts/lib/resolve_models.py"
+      - "src/lib/speech/**"
+      - "src/app/api/transcribe/**"
+      - "src/app/api/voice/**"
+      - "src/server/tinyasr.ts"
+      - ".github/workflows/tinyasr-deploy.yml"
+  pull_request:
+    paths:
+      - "services/tinyasr-httpd/**"
+      - "scripts/tinyasr-install.sh"
+      - "scripts/lib/resolve_models.py"
+      - "src/lib/speech/**"
+      - "src/app/api/transcribe/**"
+      - "src/app/api/voice/**"
+      - "src/server/tinyasr.ts"
+      - ".github/workflows/tinyasr-deploy.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: tinyasr-${{ github.ref }}
+  cancel-in-progress: false # an install killed half-way leaves a half-built engine
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npx vitest run
+      - run: npm run build
+      - name: Shell and Python static checks
+        run: |
+          bash -n scripts/tinyasr-install.sh
+          python3 scripts/lib/resolve_models.py --self-test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Start the model stub and the app
+        run: |
+          node scripts/model-stub.mjs &
+          AI_API_KEY=stub AI_BASE_URL=http://127.0.0.1:4010/v1 PORT=3000 nohup npm start > app.log 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000 >/dev/null 2>&1; then echo "app is up"; exit 0; fi
+            sleep 2
+          done
+          echo "app did not start"; cat app.log; exit 1
+      - name: End-to-end (system Chrome; microphone and routes are faked/mocked in the suite)
+        run: BASE_URL=http://localhost:3000 node scripts/e2e.mjs
+
+  deploy:
+    needs: [test, e2e]
+    if: github.event_name != 'pull_request'
+    runs-on: [self-hosted, tinyasr] # the production host itself, not cloud runners
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install or verify TinyASR (idempotent)
+        # sudo strips env by default; forward the summary file so the install log lands in the job summary too
+        run: sudo TINYASR_HOME="${TINYASR_HOME:-/opt/tinyasr}" GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" bash scripts/tinyasr-install.sh
+      - name: Post-deployment health check
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --connect-timeout 2 "http://127.0.0.1:${TINYASR_PORT:-8731}/health"; then
+              echo; echo "health OK"; exit 0
+            fi
+            sleep 2
+          done
+          echo "TinyASR health check FAILED" >&2
+          exit 1
+      - name: Deployment summary
+        run: |
+          {
+            echo "### TinyASR deployment"
+            echo "- runner: \`$(hostname)\` (self-hosted)"
+            sudo cat "${TINYASR_HOME:-/opt/tinyasr}/state.json" 2>/dev/null || echo "state.json unreadable"
+          } >> "$GITHUB_STEP_SUMMARY"

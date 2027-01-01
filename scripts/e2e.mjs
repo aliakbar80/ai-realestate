@@ -8,6 +8,61 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+// Headless Chromium has no microphone and no audio device: this fake AudioContext/AudioWorkletNode
+// stands in for them. Each node emits one 1024-sample (64 ms @16 kHz) frame every 50 ms — loud for the
+// first ~28 frames (≈1.8 s, well past the 400 ms needed to count as speech), silent afterwards, so the
+// in-browser energy VAD ends the turn exactly like it would in production. PCM buffers are transferred,
+// not shared, so capture sees the same ownership rules as a real worklet.
+const FAKE_AUDIO = `
+window.__pcmNodes = [];
+let __pcmTick = 0;
+class FakeAudioWorkletNode {
+  constructor(ctx, name) {
+    this.ctx = ctx;
+    this.name = name;
+    this.dead = false;
+    this.port = { onmessage: null };
+    window.__pcmNodes.push(this);
+  }
+  connect() {}
+  disconnect() {}
+}
+class FakeAudioContext {
+  constructor(options) {
+    this.sampleRate = options?.sampleRate ?? 48000;
+    this.state = "running";
+    this.destination = {};
+    this.audioWorklet = { addModule: async () => {} };
+  }
+  async resume() { this.state = "running"; }
+  async close() {
+    this.state = "closed";
+    for (const node of window.__pcmNodes) if (node.ctx === this) node.dead = true;
+  }
+  createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+  createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
+}
+window.AudioContext = FakeAudioContext;
+window.webkitAudioContext = FakeAudioContext;
+window.AudioWorkletNode = FakeAudioWorkletNode;
+const __devices = (navigator.mediaDevices ?? {});
+Object.defineProperty(navigator, "mediaDevices", {
+  configurable: true,
+  value: { ...__devices, getUserMedia: async () => new MediaStream() },
+});
+setInterval(() => {
+  __pcmTick += 1;
+  const loud = __pcmTick <= 28; // speak once per page load, then silence forever
+  for (const node of window.__pcmNodes) {
+    if (node.dead || !node.port.onmessage) continue;
+    const samples = new Float32Array(1024);
+    const amplitude = loud ? 0.08 : 0;
+    for (let i = 0; i < samples.length; i++) samples[i] = amplitude * Math.sin(i * 0.37);
+    node.port.onmessage({ data: { rms: loud ? 0.057 : 0, pcm: samples.buffer } });
+  }
+}, 50);
+`;
+
 const SHOTS = process.env.SHOTS_DIR ?? "test-results";
 mkdirSync(SHOTS, { recursive: true });
 
@@ -55,6 +110,9 @@ function watch(page, label) {
     // and the Bale handshake answers 501 while no Bale bot token is configured —
     // both are the API answering honestly, not application bugs.
     if (/Failed to load resource.*\b(400|401|404|409|429|501)\b/.test(m.text())) return;
+    // The mic-failure test deliberately makes the transcription server fail; that 502 is the test's payload.
+    const url = m.location()?.url ?? "";
+    if (/Failed to load resource.*\b502\b/.test(m.text()) && url.includes("/api/transcribe")) return;
     problems.push(`${label} ${page.url()} console: ${m.text()}`);
   });
 }
@@ -195,7 +253,7 @@ await test("intake wizard validates, computes buying power and can be edited", a
 await test("voice (sample): listening → thinking → speaking, mute, pause, transcript, switch to chat", async (page) => {
   // `demo=1` plays the scripted sample: headless Chrome has no microphone and no speech service.
   await go(page, "/voice?start=1&demo=1");
-  await see(page, "این مرورگر نمی‌تواند صدا را بشنود");
+  await see(page, "این دستگاه نمی‌تواند صدا را بشنود");
   await status(page, "listening");
   await page.screenshot({ path: `${SHOTS}/voice-listening.png` });
   await button(page, "بی‌صدا").click();
@@ -270,38 +328,12 @@ await test("voice keeps working when microphone permission is denied", async (pa
 });
 
 await test("voice (live): the microphone is written down, the answer is spoken and kept in the chat", async (page) => {
-  // Chrome writes speech down itself for free; this stands in for its recogniser.
+  // The real capture path (AudioWorklet + PCM + server-side TinyASR) with pretend hardware.
+  await page.addInitScript(FAKE_AUDIO);
+  await page.route("**/api/voice", (route) => route.fulfill({ json: { stt: true, sttEngine: "tinyasr", tts: false } }));
+  await page.route("**/api/transcribe", (route) => route.fulfill({ json: { text: "قدرت خرید من چقدر است", engine: "tinyasr" } }));
+  // Track the status pill so we can assert on the order of the states (preparing before speaking).
   await page.addInitScript(() => {
-    let turns = 0;
-    class Recogniser {
-      lang = "";
-      interimResults = false;
-      onresult = null;
-      onerror = null;
-      onend = null;
-      start() {
-        turns += 1;
-        if (turns === 1) {
-          setTimeout(() => {
-            this.onresult?.({ results: [[{ transcript: "قدرت خرید من چقدر است" }]] });
-            this.onend?.();
-          }, 300);
-        } else if (turns === 2) {
-          // Chrome ends a turn when the user pauses; the call must stay open.
-          setTimeout(() => {
-            this.onerror?.({ error: "no-speech" });
-            this.onend?.();
-          }, 200);
-        }
-      }
-      stop() {
-        this.onend?.();
-      }
-      abort() {
-        this.onend?.();
-      }
-    }
-    window.SpeechRecognition = Recogniser;
     window.__voice = [];
     setInterval(() => {
       const status = document.querySelector('[data-testid="voice-status"]')?.getAttribute("data-status") ?? null;
@@ -605,19 +637,11 @@ await test("a card the model writes inside its own words becomes a real card", a
 });
 
 await test("speak in the chat: words are transcribed, the reply is written and read aloud", async (page) => {
-  // Headless Chromium has no real recognition or Persian voice, so both are stand-ins.
+  // Headless Chromium has no microphone or Persian voice, so the audio stack and the server are stand-ins.
+  await page.addInitScript(FAKE_AUDIO);
+  await page.route("**/api/transcribe", (route) => route.fulfill({ json: { text: "کدام محله به بودجه‌ام می‌خورد؟", engine: "tinyasr" } }));
   await page.addInitScript(() => {
     window.spoken = [];
-    window.webkitSpeechRecognition = window.SpeechRecognition = class {
-      start() {
-        setTimeout(() => {
-          this.onresult({ results: [[{ transcript: "کدام محله به بودجه‌ام می‌خورد؟" }]] });
-          this.onend();
-        }, 200);
-      }
-      stop() {}
-      abort() {}
-    };
     window.SpeechSynthesisUtterance = class {
       constructor(text) {
         this.text = text;
@@ -646,24 +670,28 @@ await test("speak in the chat: words are transcribed, the reply is written and r
   await page.waitForFunction(() => window.spoken.length > 2);
 });
 
+await test("chat mic: a failing transcription server keeps the chat usable", async (page) => {
+  // TinyASR sidecar down ⇒ /api/transcribe answers 502; the composer must recover, not wedge.
+  await page.addInitScript(FAKE_AUDIO);
+  await page.route("**/api/transcribe", (route) => route.fulfill({ status: 502, json: { error: "transcribe failed" } }));
+  await go(page, "/chat");
+  await button(page, "صحبت کن").click();
+  // Speech ends via the energy VAD (~2.5–4 s of fake frames), then the server fails.
+  await see(page, "تبدیل صدا به متن ناموفق بود.");
+  // The composer recovered: a typed message still goes out and the chat still answers.
+  const box = page.getByLabel("پیام به vahidi ai");
+  await box.fill("۴ میلیارد نقد دارم");
+  await box.press("Enter");
+  await see(page, "با عددی که گفتی");
+  await button(page, "توقف پاسخ").waitFor({ state: "detached" });
+});
+
 await test("without Persian support in the browser: the voice is recorded, transcribed and the reply played", async (page) => {
-  // Acts like Safari/Firefox with no Persian voice; microphone and our two voice routes are stand-ins.
+  // Acts like Safari/Firefox with no Persian voice; the microphone is faked and our two voice routes are stand-ins.
+  await page.addInitScript(FAKE_AUDIO);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "vendor", { get: () => "Apple Computer, Inc." });
     Object.defineProperty(window, "speechSynthesis", { value: undefined });
-    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
-    window.MediaRecorder = class {
-      mimeType = "audio/mp4";
-      state = "inactive";
-      start() {
-        this.state = "recording";
-      }
-      stop() {
-        this.state = "inactive";
-        this.ondataavailable({ data: new Blob(["sound"]) });
-        this.onstop();
-      }
-    };
   });
   let spoken = 0;
   await page.route("**/api/transcribe", (route) => route.fulfill({ json: { text: "کدام محله به بودجه‌ام می‌خورد؟" } }));
@@ -681,6 +709,7 @@ await test("without Persian support in the browser: the voice is recorded, trans
   });
   await go(page, "/chat");
   await button(page, "صحبت کن").click();
+  await page.waitForTimeout(1_500); // let the fake microphone collect enough speech frames
   await button(page, "پایان صحبت و ارسال").click();
   await see(page, "محله‌ها با بودجهٔ تو");
   await button(page, "توقف پاسخ").waitFor({ state: "detached" });
@@ -699,18 +728,18 @@ await test("admin: separate shell; settings change the chat", async (page) => {
   await see(page, "داشبورد مدیریت vahidi ai");
   await nav.getByRole("link", { name: "سقف گفتگو" }).click();
   await page.getByLabel("تعداد پیام رایگان").fill("۱");
-  await button(page, "ذخیره سقف چت").click();
+  await button(page, "ذخیرهٔ سقف چت").click();
   await see(page, "هشدار باید کمتر");
   await page.getByLabel("نمایش هشدار وقتی این تعداد پیام باقی مانده").fill("0");
-  await button(page, "ذخیره سقف چت").click();
+  await button(page, "ذخیرهٔ سقف چت").click();
   await see(page, "ذخیره شد");
   await nav.getByRole("link", { name: "معرفی دوره", exact: true }).click();
   await page.getByLabel("عنوان کارت").fill("دورهٔ آزمایشی ادمین");
   await page.getByLabel("نشانی صفحهٔ خرید").fill("javascript:alert(1)");
-  await button(page, "ذخیره معرفی دوره").click();
+  await button(page, "ذخیرهٔ معرفی دوره").click();
   await see(page, "باید با https شروع شود");
   await page.getByLabel("نشانی صفحهٔ خرید").fill("https://example.com/x");
-  await button(page, "ذخیره معرفی دوره").click();
+  await button(page, "ذخیرهٔ معرفی دوره").click();
   await see(page, "ذخیره شد");
   await go(page, "/chat");
   await page.getByLabel("پیام به vahidi ai").fill("بودجه من");

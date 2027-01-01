@@ -53,6 +53,7 @@ export function ModelManager() {
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsQuery, setModelsQuery] = useState("");
+  const [sttReady, setSttReady] = useState<boolean | null>(null);
   const [target, setTarget] = useState<"AI_MODEL" | "AI_FALLBACK_MODEL">("AI_MODEL");
   const toast = useCallback((message: string) => useUiStore.getState().showToast(message), []);
 
@@ -80,6 +81,21 @@ export function ModelManager() {
   }, []);
 
   useEffect(() => load(), [load]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/voice", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { stt?: boolean } | null) => {
+        if (alive) setSttReady(Boolean(body?.stt));
+      })
+      .catch(() => {
+        if (alive) setSttReady(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const save = useCallback(
     async (key: string, value: string) => {
@@ -242,7 +258,7 @@ export function ModelManager() {
     );
   };
 
-  const statusTile = (icon: ReactNode, title: string, ready: boolean | null, sub: string) => (
+  const statusTile = (icon: ReactNode, title: string, ready: boolean | null, sub: string, labels?: { on: string; off: string }) => (
     <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
       <span aria-hidden className={cn("grid size-12 shrink-0 place-items-center rounded-xl", ready === true ? "bg-emerald-400/10 text-emerald-300" : ready === false ? "bg-amber-400/10 text-amber-300" : "bg-slate-400/10 text-slate-400")}>
         {icon}
@@ -251,7 +267,7 @@ export function ModelManager() {
         <span className="block text-[10px] font-bold text-slate-500">{title}</span>
         <span className="mt-0.5 flex items-center gap-1.5 text-[11px] font-extrabold text-slate-100">
           <span aria-hidden className={cn("size-2 rounded-full", ready === true ? "bg-emerald-400" : ready === false ? "bg-amber-400" : "bg-slate-500")} />
-          {ready === null ? "خاموش" : ready ? "پیکربندی شده" : "نیازمند کلید"}
+          {ready === null ? "خاموش" : ready ? labels?.on ?? "پیکربندی شده" : labels?.off ?? "نیازمند کلید"}
         </span>
         <span className="mt-0.5 block truncate text-[9px] text-slate-500" dir="ltr">{sub}</span>
       </span>
@@ -306,11 +322,11 @@ export function ModelManager() {
       <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-l from-[#1b2e66] via-[#141d3a] to-[#0b1220] p-5">
         <div aria-hidden className="pointer-events-none absolute -top-20 -left-16 size-64 rounded-full bg-[#ffc501]/10 blur-3xl" />
         <p className="text-[10px] font-bold tracking-[0.18em] text-[#ffd54a]">MODEL CONTROL CENTER</p>
-        <h1 className="mt-1 text-xl font-black text-white">مرکز کنترل مدل‌ها</h1>
+        <h2 className="mt-1 text-xl font-black text-white">مرکز کنترل مدل‌ها</h2>
         <p className="mt-1 max-w-2xl text-[11px] leading-6 text-slate-400">همهٔ مدل‌هایی که محصول واقعاً صدا می‌زند — در یک صفحه. هر تغییر، رمزنگاری‌شده ذخیره و از درخواست بعدی اعمال می‌شود.</p>
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
           {statusTile(<BrainCircuit size={22} />, "مدل متن (Chat)", isSet("AI_API_KEY"), get("AI_MODEL")?.value ?? get("AI_API_KEY")?.placeholder ?? "بدون کلید")}
-          {statusTile(<Ear size={22} />, "گفتار به متن (STT)", isSet("AI_API_KEY"), get("AI_STT_MODEL")?.value ?? "gapgpt/whisper-1")}
+          {statusTile(<Ear size={22} />, "گفتار به متن (STT)", sttReady, "TinyASR (مدل فارسی، محلی)", { on: "موتور بالاست", off: "موتور خاموش" })}
           {statusTile(<Mic size={22} />, "متن به گفتار (TTS)", ttsReady, provider === "off" ? "خاموش" : provider)}
         </div>
       </div>
@@ -468,13 +484,13 @@ export function ModelManager() {
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-extrabold text-slate-100">گفتار به متن (STT)</h2>
-            <p className="mt-0.5 text-[10px] leading-5 text-slate-500">برای مرورگرهایی که فارسی را خودشان نمی‌نویسند (سافاری، آیفون، فایرفاکس).</p>
+            <p className="mt-0.5 text-[10px] leading-5 text-slate-500">موتور تشخیص گفتار، TinyASR روی همین سرور است (مدل فارسی TelegramMessenger/TinyASR + Silero VAD)؛ کلید لازم نیست و چیزی برای ذخیره در پنل ندارد. دکمهٔ «تست STT» سلامت موتور را واقعا از سایدکار می‌پرسد.</p>
           </div>
           <button type="button" onClick={() => test("test-stt")} className="rounded-xl border border-white/10 px-3 py-2 text-[10px] font-bold text-slate-300 hover:bg-white/5">تست STT</button>
         </div>
-        <ul className="divide-y divide-white/5">
-          {editRow(get("AI_STT_MODEL"))}
-        </ul>
+        <div className="rounded-xl border border-white/5 bg-white/[0.03] px-4 py-3 text-[11px] leading-6 text-slate-400">
+          اگر تست رد شد: سایدکار <code dir="ltr">tinyasr-httpd</code> باید روی همان ماشین Next.js بالا باشد و <code dir="ltr">TINYASR_URL</code> به آن اشاره کند (پیش‌فرض <code dir="ltr">http://127.0.0.1:8731</code>). نصب/تعمیر: <code dir="ltr">scripts/tinyasr-install.sh</code>.
+        </div>
         {resultBox("test-stt")}
       </Panel>
 

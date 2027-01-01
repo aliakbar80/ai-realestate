@@ -41,7 +41,7 @@ export function AdminDashboard() {
       <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-l from-[#1b2e66] via-[#141d3a] to-[#0b1220] p-5">
         <div aria-hidden className="pointer-events-none absolute -top-24 -left-24 size-72 rounded-full bg-[#ffc501]/10 blur-3xl" />
         <p className="text-[10px] font-bold tracking-[0.18em] text-[#ffd54a]">LIVE · پایگاه داده</p>
-        <h1 className="mt-1 text-xl font-black text-white">داشبورد مدیریت vahidi ai</h1>
+        <h2 className="mt-1 text-xl font-black text-white">داشبورد مدیریت vahidi ai</h2>
         <p className="mt-1 max-w-xl text-[11px] leading-6 text-slate-400">
           همهٔ اعداد این صفحه مستقیماً از پایگاه داده خوانده می‌شود. اگر بخشی خالی است، یعنی آن رویداد هنوز رخ نداده — چیزی جایگزین نمی‌شود.
         </p>
