@@ -300,7 +300,9 @@ await test("voice: idle, disconnected on offline, reconnect, end", async (page, 
 });
 
 await test("voice: «تست صدا» says which voice will be used", async (page) => {
-  // A device with a Persian voice: the free path must be the one that plays.
+  // A device with a Persian voice and no tiny-ava models installed: the free device path must be the one that plays.
+  await stubSttModels(page);
+  await page.route("**/api/speech", (route) => route.fulfill({ status: 204 }));
   await page.addInitScript(() => {
     window.SpeechSynthesisUtterance = class {
       constructor(text) {
@@ -318,7 +320,7 @@ await test("voice: «تست صدا» says which voice will be used", async (page
   });
   await go(page, "/voice?demo=1");
   await button(page, "تست صدا").click();
-  await see(page, "با صدای فارسی دستگاه پخش شد");
+  await see(page, "با صدای خود دستگاه پخش شد");
 });
 
 await test("voice keeps working when microphone permission is denied", async (page) => {

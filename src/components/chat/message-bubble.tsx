@@ -1,8 +1,8 @@
 "use client";
 
-import { createSpeaker, stopSpeaking, unlockAudio } from "@/lib/speech/speaker";
+import { SpeakerButton } from "./speaker-button";
 import { ReplyBlock } from "./reply-blocks";
-import { Check, Copy, Mic, RotateCcw, Square, Volume2 } from "lucide-react";
+import { Check, Copy, Mic, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { PromoCard } from "@/components/chat/promo-card";
 import { ReplyText } from "./reply-text";
@@ -35,14 +35,6 @@ export function MessageBubble({ message, onRetry, onOpen, onAsk }: Props) {
   const showToast = useUiStore((s) => s.showToast);
   const isUser = message.role === "user";
   const speaking = useUiStore((s) => s.speakingId === message.id);
-
-  const readAloud = () => {
-    if (speaking) return stopSpeaking();
-    unlockAudio();
-    const speaker = createSpeaker(message.id);
-    speaker.push(message.text);
-    speaker.finish();
-  };
 
   const copy = async () => {
     const ok = await copyText(message.text);
@@ -109,10 +101,8 @@ export function MessageBubble({ message, onRetry, onOpen, onAsk }: Props) {
           </span>
         )}
         <time dateTime={message.createdAt}>{timeOfDay(message.createdAt)}</time>
-        {!isUser && message.text && (speaking || message.status !== "streaming") && (
-          <button type="button" onClick={readAloud} aria-label={speaking ? "توقف صدا" : "پخش صوتی"} className={cn("grid size-8 place-items-center rounded-lg hover:bg-surface-2", speaking && "text-primary-text")}>
-            {speaking ? <Square size={13} fill="currentColor" aria-hidden /> : <Volume2 size={14} aria-hidden />}
-          </button>
+        {!isUser && (speaking || message.status !== "streaming") && (
+          <SpeakerButton messageId={message.id} text={message.text ?? ""} />
         )}
         {message.text && message.status !== "streaming" && (
           <button type="button" onClick={copy} aria-label="کپی پیام" className="grid size-8 place-items-center rounded-lg hover:bg-surface-2">

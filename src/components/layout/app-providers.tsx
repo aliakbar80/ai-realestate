@@ -9,6 +9,7 @@ import { useAdminStore } from "@/stores/admin-store";
 import { useChatStore } from "@/stores/chat-store";
 import { useLibraryStore } from "@/stores/library-store";
 import { useUiStore } from "@/stores/ui-store";
+import { useTtsStore } from "@/stores/tts-store";
 import { useUserStore } from "@/stores/user-store";
 
 async function hydrate() {
@@ -17,6 +18,7 @@ async function hydrate() {
   await useChatStore.persist.rehydrate();
   await useLibraryStore.persist.rehydrate();
   await useAdminStore.persist.rehydrate();
+  await useTtsStore.persist.rehydrate();
   try {
     // The account, the library, the history and the content live on the server.
     await refreshFromServer();

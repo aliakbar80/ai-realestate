@@ -13,7 +13,10 @@ interface UiState {
   pendingVoice: boolean;
   /** The message being read aloud. */
   speakingId: string | null;
+  /** True while the read-aloud is paused mid-sentence (tiny-ava / device voice). */
+  speakingPaused: boolean;
   setSpeaking: (id: string | null) => void;
+  setSpeakingPaused: (paused: boolean) => void;
   setHydrated: () => void;
   showToast: (message: string) => void;
   dismissToast: () => void;
@@ -27,7 +30,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   pendingPrompt: null,
   pendingVoice: false,
   speakingId: null,
+  speakingPaused: false,
   setSpeaking: (speakingId) => set({ speakingId }),
+  setSpeakingPaused: (speakingPaused) => set({ speakingPaused }),
   setHydrated: () => set({ hydrated: true }),
   showToast: (message) => set({ toast: { id: Date.now(), message } }),
   dismissToast: () => set({ toast: null }),
