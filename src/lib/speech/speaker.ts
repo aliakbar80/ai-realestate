@@ -1,8 +1,11 @@
 /**
- * Reads replies aloud while they are being written. Uses the device's Persian voice
- * when it has one (free); otherwise asks our server for audio.
+ * Reads replies aloud while they are being written. The on-device tiny-ava voice
+ * (Persian, fully in this browser) is the primary engine; when a browser cannot run
+ * it, the device's own Persian voice is used, and as a last resort our server voices.
  */
 import { useUiStore } from "@/stores/ui-store";
+import { useTtsStore } from "@/stores/tts-store";
+import { ensureTinyTtsReady, speakTinyTts, stopTinyTts, tinyTtsSupported } from "./tiny-tts";
 import { takeSentences } from "./sentences";
 
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
@@ -11,6 +14,8 @@ let generation = 0;
 let queue: Promise<void> = Promise.resolve();
 let player: HTMLAudioElement | null = null;
 let interrupt: (() => void) | null = null;
+/** Pause/resume for whichever engine is playing; null when idle. */
+let activePause: { pause(): void | Promise<void>; resume(): void | Promise<void> } | null = null;
 let requests = new AbortController();
 
 let voices: SpeechSynthesisVoice[] = [];
@@ -46,10 +51,32 @@ export function stopSpeaking() {
   queue = Promise.resolve();
   requests.abort();
   requests = new AbortController();
+  stopTinyTts();
   player?.pause();
   window.speechSynthesis?.cancel();
+  activePause = null;
   interrupt?.();
+  interrupt = null;
   useUiStore.getState().setSpeaking(null);
+  useUiStore.getState().setSpeakingPaused(false);
+}
+
+/** Freezes the current read-aloud mid-sentence (no-op when nothing is playing). */
+export function pauseSpeaking() {
+  if (!activePause) return;
+  void Promise.resolve(activePause.pause()).catch(() => {});
+  useUiStore.getState().setSpeakingPaused(true);
+}
+
+export function resumeSpeaking() {
+  if (!activePause) return;
+  void Promise.resolve(activePause.resume()).catch(() => {});
+  useUiStore.getState().setSpeakingPaused(false);
+}
+
+export function toggleSpeakingPause() {
+  if (useUiStore.getState().speakingPaused) resumeSpeaking();
+  else pauseSpeaking();
 }
 
 async function serverClip(text: string, signal: AbortSignal) {
@@ -66,6 +93,7 @@ async function serverClip(text: string, signal: AbortSignal) {
 function playClip(url: string) {
   return new Promise<void>((resolve, reject) => {
     const audio = (player ??= new Audio());
+    activePause = { pause: () => audio.pause(), resume: () => void audio.play().catch(() => {}) };
     const done = () => (URL.revokeObjectURL(url), resolve());
     interrupt = done;
     audio.onended = done;
@@ -80,6 +108,7 @@ function playDevice(text: string, voice: SpeechSynthesisVoice) {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.voice = voice;
     utterance.lang = voice.lang;
+    activePause = { pause: () => window.speechSynthesis.pause(), resume: () => window.speechSynthesis.resume() };
     // Chrome sometimes never reports the end of an utterance; don't wait forever.
     const guard = setTimeout(() => resolve(), 3000 + text.length * 120);
     const done = () => {
@@ -94,11 +123,50 @@ function playDevice(text: string, voice: SpeechSynthesisVoice) {
   });
 }
 
+/** Markdown signs and link URLs would be read out loud. */
+function cleanForSpeech(raw: string) {
+  return raw
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[*#_`|>]/g, " ")
+    .replace(/^\s*-\s+/gm, " ")
+    .trim();
+}
+
+const tinyOptions = () => {
+  const { voice, speed, pitchShift } = useTtsStore.getState();
+  return { voice, speed, pitchShift };
+};
+
 const CHECK = "سلام. صدای vahidi ai را می‌شنوی؟";
 
-/** Tries the device voice, then the server, and says what happened — for the «تست صدا» button. */
+/**
+ * Tries the on-device tiny-ava voice, then the device's own voice, then the server — and says what
+ * happened — for the «تست صدا» button.
+ */
 export async function checkVoice(): Promise<{ ok: boolean; message: string }> {
   stopSpeaking();
+  if (tinyTtsSupported()) {
+    try {
+      await ensureTinyTtsReady();
+      const handle = await speakTinyTts(CHECK, tinyOptions());
+      await handle.done();
+      const { voice } = useTtsStore.getState();
+      return { ok: true, message: `با صدای داخل دستگاه پخش شد (tiny-ava — ${voice === "mana" ? "مانا" : "پریسا"}).` };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "";
+      const voice = deviceVoice();
+      if (voice) {
+        await playDevice(CHECK, voice);
+        return { ok: true, message: `صدای داخل دستگاه آماده نشد؛ با صدای خود دستگاه پخش شد. ${reason}`.slice(0, 200) };
+      }
+      try {
+        await playClip(await serverClip(CHECK, new AbortController().signal));
+        return { ok: true, message: `صدای داخل دستگاه آماده نشد؛ با صدای سرور پخش شد. ${reason}`.slice(0, 200) };
+      } catch (fallback) {
+        return { ok: false, message: `پخش نشد. ${fallback instanceof Error ? fallback.message : reason}`.slice(0, 200) };
+      }
+    }
+  }
   const voice = deviceVoice();
   if (voice) {
     await playDevice(CHECK, voice);
@@ -114,7 +182,7 @@ export async function checkVoice(): Promise<{ ok: boolean; message: string }> {
 
 /**
  * Feed it text as it arrives. Only one reply is read at a time.
- * `onStart` fires when the first sound actually plays, which can be a moment after the text.
+ * `onStart` fires when the first sound is about to play, which can be a moment after the text.
  */
 export function createSpeaker(messageId: string, options?: { onStart?: () => void }) {
   stopSpeaking();
@@ -122,6 +190,8 @@ export function createSpeaker(messageId: string, options?: { onStart?: () => voi
   const { signal } = requests;
   let buffer = "";
   let started = false;
+  /** Once the on-device engine failed for this reply, don't retry it for every sentence. */
+  let tinyBroken = false;
   useUiStore.getState().setSpeaking(messageId);
 
   // One server request at a time: TTSMaker allows only one per second per key.
@@ -136,28 +206,70 @@ export function createSpeaker(messageId: string, options?: { onStart?: () => voi
   };
 
   let heard = false;
+  const markStarted = () => {
+    if (heard) return;
+    heard = true;
+    options?.onStart?.();
+  };
+
   const say = (raw: string) => {
     // Markdown signs and link URLs would be read out loud.
-    const sentence = raw
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .replace(/[*#_`|>]/g, " ")
-      .replace(/^\s*-\s+/gm, " ")
-      .trim();
+    const sentence = cleanForSpeech(raw);
     if (!sentence) return;
     started = true;
     const voice = deviceVoice();
-    // Fetched straight away, so the next sentence is ready when this one ends.
-    const clip = voice ? null : queueClip(sentence, signal);
+    // Start on-device synthesis now — the worker pipelines it behind the current sentence,
+    // so the next one is already being decoded while this one is sounding.
+    const useTiny = tinyTtsSupported() && !tinyBroken;
+    const tinyRun = useTiny ? speakTinyTts(sentence, tinyOptions()) : null;
+    tinyRun?.catch(() => {}); // the queue step handles (and reports) any failure
+    // Fetch server clips straight away (only the server path is rate-limited), so the next
+    // sentence is ready when this one ends.
+    const clip = voice || useTiny ? null : queueClip(sentence, signal);
     clip?.catch(() => {});
     queue = queue.then(async () => {
-      if (mine !== generation) return;
+      if (mine !== generation) {
+        tinyRun?.then((handle) => handle.stop(), () => {});
+        return;
+      }
       try {
-        if (!heard) {
-          heard = true;
-          options?.onStart?.();
+        markStarted();
+        // 1) On-device tiny-ava (lazy-loads the models on the first ever sentence).
+        if (tinyRun) {
+          try {
+            const handle = await tinyRun;
+            // Stopped while the model was loading: don't start sound out of nowhere.
+            if (mine !== generation) {
+              handle.stop();
+              return;
+            }
+            activePause = { pause: () => handle.pause(), resume: () => handle.resume() };
+            interrupt = () => handle.stop();
+            await handle.done();
+            activePause = null;
+            return;
+          } catch (error) {
+            if (mine !== generation) return;
+            tinyBroken = true;
+            const reason = error instanceof Error ? error.message : "";
+            useUiStore.getState().showToast(`صدای فارسی داخل دستگاه آماده نشد؛ خوانش با مسیر دیگر ادامه می‌یابد. ${reason}`.slice(0, 160));
+          }
+        } else if (tinyTtsSupported() && tinyBroken) {
+          // The engine broke earlier in this reply; fall through to the other engines.
         }
-        if (voice) await playDevice(sentence, voice);
-        else await playClip(await clip!);
+        if (mine !== generation) return;
+        // 2) The device's own Persian voice.
+        const local = deviceVoice();
+        if (local) {
+          await playDevice(sentence, local);
+          activePause = null;
+          return;
+        }
+        if (mine !== generation) return;
+        // 3) The server voices (last resort).
+        const url = await (clip ?? queueClip(sentence, signal));
+        await playClip(url);
+        activePause = null;
       } catch (error) {
         if (mine !== generation) return;
         stopSpeaking();
@@ -193,7 +305,11 @@ export function createSpeaker(messageId: string, options?: { onStart?: () => voi
     finish() {
       flush();
       void queue.then(() => {
-        if (mine === generation) useUiStore.getState().setSpeaking(null);
+        if (mine === generation) {
+          activePause = null;
+          useUiStore.getState().setSpeaking(null);
+          useUiStore.getState().setSpeakingPaused(false);
+        }
       });
     },
     /** Resolves once everything queued has been played (or stopped). */

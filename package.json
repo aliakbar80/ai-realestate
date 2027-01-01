@@ -12,7 +12,7 @@
     "test:e2e": "node scripts/e2e.mjs",
     "stub": "node scripts/model-stub.mjs",
     "test:api": "node scripts/api-smoke.mjs",
-    "prebuild": "node scripts/download-tinyasr-model.mjs"
+    "prebuild": "node scripts/download-tinyasr-model.mjs && node scripts/download-tinytts-model.mjs"
   },
   "engines": {
     "node": ">=20.9"

@@ -1,6 +1,7 @@
 "use client";
 
-import { Bell, BookOpen, Bookmark, CreditCard, Download, FileText, Headset, History, LifeBuoy, LogIn, Receipt, Settings, Wallet } from "lucide-react";
+import { Bell, BookOpen, Bookmark, CreditCard, Download, FileText, Headset, History, LifeBuoy, LogIn, Receipt, Settings, Volume2, Wallet } from "lucide-react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/layout/page";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useMiniApp } from "@/components/mini-app/mini-app-provider";
 import { faDigits, faNumber } from "@/lib/format";
 import { deleteAccountAndReset, signOutEverywhere } from "@/stores/bootstrap";
+import { useTinyTts } from "@/hooks/use-tiny-tts";
 import { useChatStore } from "@/stores/chat-store";
 import { usePlans } from "@/stores/catalog-store";
 import { useLibraryStore } from "@/stores/library-store";
@@ -98,6 +100,12 @@ function exportData() {
 export function SettingsView() {
   const router = useRouter();
   const hydrated = useHydrated();
+  const tts = useTinyTts();
+  const { supported, refreshCacheState } = tts;
+  // Fill in whether the on-device voice is already stored in this browser (no download is started).
+  useEffect(() => {
+    if (supported) refreshCacheState();
+  }, [supported, refreshCacheState]);
   const preferences = useUserStore((s) => s.preferences);
   const set = (patch: Partial<Preferences>) => {
     useUserStore.getState().setPreferences(patch);
@@ -143,6 +151,100 @@ export function SettingsView() {
           <Switch label="پیشنهاد دوره‌ها" description="نمایش آموزش مرتبط در گفتگو" checked={preferences.courseSuggestions} onChange={(v) => set({ courseSuggestions: v })} />
           <Switch label="اعلان‌ها" description="اعلان‌های داخل برنامه" checked={preferences.notifications} onChange={(v) => set({ notifications: v })} />
           <Switch label="ذخیره تاریخچه گفتگو" description="روی سرور؛ خاموش باشد فقط در همین مرورگر می‌ماند" checked={preferences.saveHistory} onChange={(v) => set({ saveHistory: v })} />
+
+          <Card className="space-y-3">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold">
+              <Volume2 size={17} aria-hidden /> صدای پاسخ (داخل دستگاه)
+            </h2>
+            <ChoiceChips
+              legend="صدا"
+              name="ttsVoice"
+              options={[
+                { value: "parisa", label: "پریسا" },
+                { value: "mana", label: "مانا (صدای واقعی استودیویی)" },
+              ]}
+              key={tts.voice}
+              ref={(el) => {
+                if (el) el.checked = el.value === tts.voice;
+              }}
+              onChange={(e) => tts.setVoice(e.target.value as "parisa" | "mana")}
+            />
+            <ChoiceChips
+              legend="سرعت"
+              name="ttsSpeed"
+              options={[
+                { value: "0.8", label: "۰٫۸×" },
+                { value: "1", label: "۱×" },
+                { value: "1.2", label: "۱٫۲×" },
+                { value: "1.4", label: "۱٫۴×" },
+              ]}
+              key={tts.speed}
+              ref={(el) => {
+                if (el) el.checked = el.value === String(tts.speed);
+              }}
+              onChange={(e) => tts.setSpeed(Number(e.target.value))}
+            />
+            <ChoiceChips
+              legend="زیر و بم"
+              name="ttsPitch"
+              options={[
+                { value: "-2", label: "بم‌تر" },
+                { value: "0", label: "طبیعی" },
+                { value: "2", label: "زیرتر" },
+              ]}
+              key={tts.pitchShift}
+              ref={(el) => {
+                if (el) el.checked = el.value === String(tts.pitchShift);
+              }}
+              onChange={(e) => tts.setPitchShift(Number(e.target.value))}
+            />
+            {!tts.supported ? (
+              <p className="text-[12px] leading-6 text-muted">این مرورگر صدای داخل دستگاه را پشتیبانی نمی‌کند؛ پاسخ‌ها با صدای پیش‌فرض دستگاه (در صورت وجود) خوانده می‌شوند.</p>
+            ) : tts.status === "loading" ? (
+              <div className="space-y-1">
+                <p className="text-[12px] text-muted">{tts.label ?? "در حال آماده‌سازی…"}</p>
+                <progress className="h-2 w-full accent-primary" max={1} value={tts.progress} aria-label="پیشرفت دانلود مدل صدا" />
+              </div>
+            ) : tts.status === "ready" ? (
+              <p className="text-[12px] leading-6 text-muted">مدل روی همین دستگاه آماده است و بدون اینترنت کار می‌کند.</p>
+            ) : tts.status === "error" ? (
+              <div className="space-y-2">
+                <p role="alert" className="text-[12px] font-bold leading-6 text-danger">
+                  {tts.error ?? "آماده‌سازی صدا انجام نشد."}
+                </p>
+                <Button variant="secondary" onClick={() => void tts.prepare().catch(() => {})}>
+                  تلاش دوباره
+                </Button>
+              </div>
+            ) : tts.cached ? (
+              <p className="text-[12px] leading-6 text-muted">مدل در این مرورگر ذخیره شده است (حدود ۴۸ مگابایت) و دوباره دانلود نمی‌شود.</p>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[12px] leading-6 text-muted">مدل هنوز دانلود نشده (حدود ۴۸ مگابایت)؛ با اولین پخش دانلود و برای همیشه در همین مرورگر ذخیره می‌شود.</p>
+                <Button variant="secondary" onClick={() => void tts.prepare().catch(() => {})}>
+                  دانلود مدل
+                </Button>
+              </div>
+            )}
+            {tts.supported && tts.cached && tts.status !== "loading" && (
+              <ConfirmButton
+                question="مدل صدا از این مرورگر حذف شود؟ (حدود ۴۸ مگابایت آزاد می‌شود)"
+                onConfirm={() => {
+                  tts.clearCache();
+                  toast("مدل صدا از این مرورگر حذف شد");
+                }}
+              >
+                حذف مدل از این دستگاه
+              </ConfirmButton>
+            )}
+            <p className="text-[11px] leading-5 text-muted">
+              Powered by tiny-ava (Mehdi Allahyari / OncillaAI) —{" "}
+              <a className="underline underline-offset-2" href="https://huggingface.co/mehdi-hf/tiny-ava" target="_blank" rel="noopener noreferrer">
+                mehdi-hf/tiny-ava
+              </a>
+              . صدا داخل همان دستگاه ساخته می‌شود و جایی فرستاده نمی‌شود.
+            </p>
+          </Card>
 
           <h2 className="pt-2 text-sm font-bold">داده‌های من</h2>
           <Button variant="outline" full onClick={exportData}>

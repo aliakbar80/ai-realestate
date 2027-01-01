@@ -93,6 +93,11 @@ function answer(text, { voice, event }) {
   if (/قدرت خرید/.test(said)) {
     return { content: voice ? "قدرت خریدت ۴ میلیارد تومان است؛ حدود ۵۰ متر." : "قدرت خریدت را حساب کردم: ۴ میلیارد تومان.", cards: { blocks: [power("profile")], action: intake } };
   }
+  if (/نمونهٔ صدا/.test(said)) {
+    // Deterministic reply for the tiny-ava (on-device TTS) verification: digits, percent with a
+    // decimal, clock time, mixed English, Persian punctuation and نیم‌فاصله — one line.
+    return { content: "قیمت امروز ۸۵٬۰۰۰٬۰۰۰ تومان است؛ رشدِ ۱۲٫۵ درصد داشته است! ساعت ۱۴:۳۰ جلسه داریم. RTX 4090 برای هوش مصنوعی مناسب است؟ پاسخ کوتاه: بله، می‌شود اما مراقب بودجه باش." };
+  }
   return {
     content: "با عددی که گفتی، ۴ میلیارد تومان قدرت خرید داری. تحلیل من همین است؛ قدم بعدی: بودجه‌ات را دقیق کنیم.",
     cards: { blocks: [power("stated")], action: intake, suggestions: ["کدام محله به بودجه‌ام می‌خورد؟"] },
