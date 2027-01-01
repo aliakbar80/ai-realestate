@@ -10,3 +10,6 @@ next-env.d.ts
 
 # local SQLite database
 /.data/
+
+# TinyASR browser model — downloaded at build time (~38 MB), never committed
+/public/models/

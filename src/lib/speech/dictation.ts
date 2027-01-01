@@ -1,11 +1,14 @@
 /**
- * Persian speech-to-text, fully server-side: the microphone is captured as raw mono
- * 16 kHz float32 PCM in the browser and written down by the TinyASR engine on our server
- * (Telegram's open-source recognizer, models on-device there). No Chrome/Edge recognition,
+ * Persian speech-to-text, on-device first: the microphone is captured as raw mono
+ * 16 kHz float32 PCM in the browser and decoded on the same device by TinyASR
+ * (Telegram's open-source recognizer, WebAssembly build — see docs/tinyasr-migration.md).
+ * If the local recognizer is unavailable or fails, the recording falls back to the
+ * server-side TinyASR engine (POST /api/transcribe). No Chrome/Edge recognition,
  * no external STT service, no key when the sidecar is installed.
  */
 import { PcmCapture, browserCanCapture, hasMinimumSpeech } from "./pcm-capture";
 import { PCM_CONTENT_TYPE } from "./pcm";
+import { transcribeLocally, type ModelProgress } from "./tinyasr-local";
 
 const ERRORS: Record<string, string> = {
   "not-allowed": "اجازه استفاده از میکروفون داده نشد.",
@@ -17,10 +20,12 @@ const MAX_RECORDING = 60_000;
 export type DictationError = "silent" | "blocked" | "unavailable";
 
 interface Handlers {
-  /** The words heard so far — server-side recognition reports words only at the end, so this fires once. */
+  /** The words heard — recognition reports words only at the end, so this fires once. */
   onText: (text: string) => void;
   /** Recording is over and is being turned into text. */
   onProcessing: () => void;
+  /** Download progress of the on-device model (~36 MB, once per device); absent afterwards. */
+  onModelProgress?: ModelProgress;
   onEnd: (text: string) => void;
   onError: (message: string, kind: DictationError) => void;
 }
@@ -36,7 +41,7 @@ export function dictate(handlers: Handlers): Dictation | null {
   return record(handlers);
 }
 
-function record({ onText, onProcessing, onEnd, onError }: Handlers): Dictation {
+function record({ onText, onProcessing, onModelProgress, onEnd, onError }: Handlers): Dictation {
   const capture = new PcmCapture();
   capture.onEndpoint = () => stop();
   let stopped = false;
@@ -62,6 +67,22 @@ function record({ onText, onProcessing, onEnd, onError }: Handlers): Dictation {
     if (aborted || finished) return;
     if (!pcm || !hasMinimumSpeech(pcm.length)) return fail(ERRORS["no-speech"]!, "silent");
     onProcessing();
+    const complete = (text: string) => {
+      finished = true;
+      onText(text);
+      onEnd(text);
+    };
+    // 1) On-device recognizer (privacy: the audio never leaves this device).
+    try {
+      const local = await transcribeLocally(pcm, onModelProgress);
+      const text = local.text.trim();
+      if (text) return complete(text);
+      // An empty decode is not proof of silence — fall through to the server engine.
+    } catch (error) {
+      // Any failure (missing model, old browser, timeout): fall through to the server engine.
+      console.warn("[dictation] on-device recognizer unavailable, falling back to the server engine:", error);
+    }
+    // 2) Server-side TinyASR sidecar, when one is deployed.
     try {
       const response = await fetch("/api/transcribe", {
         method: "POST",
@@ -74,9 +95,7 @@ function record({ onText, onProcessing, onEnd, onError }: Handlers): Dictation {
       if (!response.ok) throw new Error(`transcribe ${response.status}`);
       const { text } = (await response.json()) as { text: string };
       if (!text?.trim()) return fail(ERRORS["no-speech"]!, "silent");
-      finished = true;
-      onText(text.trim());
-      onEnd(text.trim());
+      return complete(text.trim());
     } catch {
       fail("تبدیل صدا به متن ناموفق بود.", "unavailable");
     }
