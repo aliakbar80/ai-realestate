@@ -326,7 +326,7 @@ export function ModelManager() {
         <p className="mt-1 max-w-2xl text-[11px] leading-6 text-slate-400">همهٔ مدل‌هایی که محصول واقعاً صدا می‌زند — در یک صفحه. هر تغییر، رمزنگاری‌شده ذخیره و از درخواست بعدی اعمال می‌شود.</p>
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
           {statusTile(<BrainCircuit size={22} />, "مدل متن (Chat)", isSet("AI_API_KEY"), get("AI_MODEL")?.value ?? get("AI_API_KEY")?.placeholder ?? "بدون کلید")}
-          {statusTile(<Ear size={22} />, "گفتار به متن (STT)", sttReady, "TinyASR (مدل فارسی، محلی)", { on: "موتور بالاست", off: "موتور خاموش" })}
+          {statusTile(<Ear size={22} />, "گفتار به متن (STT)", sttReady, "پشتیبان سرور (سایدکار TinyASR)", { on: "موتور سرور بالاست", off: "موتور سرور خاموش" })}
           {statusTile(<Mic size={22} />, "متن به گفتار (TTS)", ttsReady, provider === "off" ? "خاموش" : provider)}
         </div>
       </div>
@@ -484,7 +484,7 @@ export function ModelManager() {
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-extrabold text-slate-100">گفتار به متن (STT)</h2>
-            <p className="mt-0.5 text-[10px] leading-5 text-slate-500">موتور تشخیص گفتار، TinyASR روی همین سرور است (مدل فارسی TelegramMessenger/TinyASR + Silero VAD)؛ کلید لازم نیست و چیزی برای ذخیره در پنل ندارد. دکمهٔ «تست STT» سلامت موتور را واقعا از سایدکار می‌پرسد.</p>
+            <p className="mt-0.5 text-[10px] leading-5 text-slate-500">تشخیص اصلی داخل مرورگر خود کاربر انجام می‌شود (TinyASR با WASM؛ صدا از دستگاه بیرون نمی‌رود). این کارت سلامت <em>موتور پشتیبان سرور</em> (سایدکار TinyASR، مدل فارسی TelegramMessenger/TinyASR + Silero VAD) را می‌پرسد — وقتی مرورگر نتواند خودش تشخیص دهد. دکمهٔ «تست STT» را از همان سایدکار می‌پرسد؛ کلید لازم نیست.</p>
           </div>
           <button type="button" onClick={() => test("test-stt")} className="rounded-xl border border-white/10 px-3 py-2 text-[10px] font-bold text-slate-300 hover:bg-white/5">تست STT</button>
         </div>

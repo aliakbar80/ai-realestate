@@ -41,6 +41,7 @@ export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
 
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [modelProgress, setModelProgress] = useState<string | null>(null);
   const microphone = useRef<Dictation>(null);
   useEffect(() => () => microphone.current?.abort(), []);
 
@@ -55,9 +56,16 @@ export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
     microphone.current = dictate({
       onText: show,
       onProcessing: () => setProcessing(true),
+      onModelProgress: (loaded, total) =>
+        setModelProgress(
+          total && total > 0
+            ? `در حال دانلود مدل فارسی روی دستگاه… ${(loaded / 1e6).toFixed(1)} از ${(total / 1e6).toFixed(1)} مگابایت`
+            : `در حال دانلود مدل فارسی روی دستگاه… ${(loaded / 1e6).toFixed(1)} مگابایت`,
+        ),
       onEnd: (text) => {
         setListening(false);
         setProcessing(false);
+        setModelProgress(null);
         if (text && onSend(text.slice(0, MAX_LENGTH), { voice: true })) show("");
       },
       onError: (message) => useUiStore.getState().showToast(message),
@@ -90,7 +98,7 @@ export function Composer({ placeholder, onSend, streaming, onStop }: Props) {
           rows={1}
           value={value}
           maxLength={MAX_LENGTH}
-          placeholder={processing ? "دارم صدایت را به متن تبدیل می‌کنم…" : listening ? "دارم گوش می‌دهم…" : placeholder}
+          placeholder={modelProgress ?? (processing ? "دارم صدایت را به متن تبدیل می‌کنم…" : listening ? "دارم گوش می‌دهم…" : placeholder)}
           onChange={(e) => {
             setValue(e.target.value);
             resize();

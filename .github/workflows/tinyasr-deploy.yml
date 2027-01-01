@@ -1,9 +1,11 @@
 name: TinyASR voice engine
 
-# Deploys the TinyASR sidecar (Persian speech-to-text) onto the production host via its
-# self-hosted runner. The runner must live on the same machine as `next start`
-# (the adapter binds 127.0.0.1); Vercel-hosted deployments cannot reach it and will
-# fall back to GapGPT (if AI_API_KEY is set) or report stt:false.
+# Persian speech-to-text. Primary engine: TinyASR compiled to WASM, running inside the
+# browser on the user's own device (see docs/tinyasr-migration.md §11) — on Vercel that's all
+# you need; no runner, no server-side STT. The self-hosted sidecar below is the fallback for
+# browsers that cannot run the in-page recognizer. The runner must live on the same machine
+# as `next start` (the adapter binds 127.0.0.1). On Vercel, /api/transcribe simply answers
+# 204 (server engine not configured) and the in-page path is used.
 
 on:
   push:
@@ -16,6 +18,9 @@ on:
       - "src/app/api/transcribe/**"
       - "src/app/api/voice/**"
       - "src/server/tinyasr.ts"
+      - "src/lib/speech/tinyasr-local.ts"
+      - "public/vendor/tinyasr/**"
+      - "scripts/download-tinyasr-model.mjs"
       - ".github/workflows/tinyasr-deploy.yml"
   pull_request:
     paths:
@@ -26,6 +31,9 @@ on:
       - "src/app/api/transcribe/**"
       - "src/app/api/voice/**"
       - "src/server/tinyasr.ts"
+      - "src/lib/speech/tinyasr-local.ts"
+      - "public/vendor/tinyasr/**"
+      - "scripts/download-tinyasr-model.mjs"
       - ".github/workflows/tinyasr-deploy.yml"
   workflow_dispatch: {}
 
@@ -50,7 +58,8 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npx vitest run
-      - run: npm run build
+        # the test job needs no 38 MB model; the e2e job's build exercises the real download
+      - run: TINYASR_MODEL_SKIP=1 npm run build
       - name: Shell and Python static checks
         run: |
           bash -n scripts/tinyasr-install.sh
