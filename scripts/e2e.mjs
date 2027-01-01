@@ -130,6 +130,39 @@ async function open(viewport = "mobile", options = {}) {
 // Stub 404 there so the browser path fails fast and the server fallback is exercised
 // deterministically — the CI runner may or may not have built the model.
 const stubSttModels = (page) => page.route("**/models/**", (route) => route.fulfill({ status: 404, body: "not installed" }));
+// Headless Chromium ships a webkitSpeechRecognition constructor but no speech service: STT tests that
+// expect the tiny→server path remove it entirely so the browser-recognizer branch is skipped.
+const noBrowserStt = () => {
+  Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true });
+  Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true });
+};
+// A browser recognizer that just works: emits one final result, then ends (like a supported Chrome).
+const fakeBrowserStt = (text) => {
+  window.__srText = text;
+  class FakeRecognition {
+    constructor() {
+      this.lang = "";
+      this.interimResults = false;
+      this.continuous = false;
+      this.maxAlternatives = 1;
+    }
+    start() {
+      setTimeout(() => {
+        this.onsoundstart?.();
+        this.onspeechstart?.();
+        this.onresult?.({
+          resultIndex: 0,
+          results: [{ isFinal: true, 0: { transcript: window.__srText, confidence: 0.95 }, length: 1 }],
+        });
+        this.onend?.();
+      }, 120);
+    }
+    stop() { this.onend?.(); }
+    abort() {}
+  }
+  window.SpeechRecognition = FakeRecognition;
+  window.webkitSpeechRecognition = FakeRecognition;
+};
 
 const go = async (page, path) => {
   await page.goto(BASE + path, { waitUntil: "networkidle" });
@@ -337,6 +370,7 @@ await test("voice keeps working when microphone permission is denied", async (pa
 await test("voice (live): the microphone is written down, the answer is spoken and kept in the chat", async (page) => {
   // The real capture path (AudioWorklet + PCM + server-side TinyASR) with pretend hardware.
   await page.addInitScript(FAKE_AUDIO);
+  await page.addInitScript(noBrowserStt);
   await stubSttModels(page);
   await page.route("**/api/voice", (route) => route.fulfill({ json: { stt: true, sttEngine: "tinyasr", tts: false } }));
   await page.route("**/api/transcribe", (route) => route.fulfill({ json: { text: "قدرت خرید من چقدر است", engine: "tinyasr" } }));
@@ -645,10 +679,10 @@ await test("a card the model writes inside its own words becomes a real card", a
 });
 
 await test("speak in the chat: words are transcribed, the reply is written and read aloud", async (page) => {
-  // Headless Chromium has no microphone or Persian voice, so the audio stack and the server are stand-ins.
-  await page.addInitScript(FAKE_AUDIO);
-  await stubSttModels(page);
-  await page.route("**/api/transcribe", (route) => route.fulfill({ json: { text: "کدام محله به بودجه‌ام می‌خورد؟", engine: "tinyasr" } }));
+  // Default engine now: the browser's own SpeechRecognition (faked here). The server STT must NOT be called.
+  let transcribeCalls = 0;
+  await page.route("**/api/transcribe", (route) => { transcribeCalls += 1; return route.fulfill({ status: 204 }); });
+  await page.addInitScript(fakeBrowserStt, "کدام محله به بودجه‌ام می‌خورد؟");
   await page.addInitScript(() => {
     window.spoken = [];
     window.SpeechSynthesisUtterance = class {
@@ -677,11 +711,13 @@ await test("speak in the chat: words are transcribed, the reply is written and r
   assert.equal(new URL(page.url()).pathname, new URL(chatOnly).pathname);
   await button(page, "پخش صوتی").last().click();
   await page.waitForFunction(() => window.spoken.length > 2);
+  assert.equal(transcribeCalls, 0, "the browser recognizer must answer without touching /api/transcribe");
 });
 
 await test("chat mic: a failing transcription server keeps the chat usable", async (page) => {
   // TinyASR sidecar down ⇒ /api/transcribe answers 502; the composer must recover, not wedge.
   await page.addInitScript(FAKE_AUDIO);
+  await page.addInitScript(noBrowserStt);
   await stubSttModels(page);
   await page.route("**/api/transcribe", (route) => route.fulfill({ status: 502, json: { error: "transcribe failed" } }));
   await go(page, "/chat");
@@ -700,6 +736,7 @@ await test("chat mic: on-device model missing and no server engine answers 204 �
   // The Vercel case with no sidecar deployed: local STT can't load its model (404 above), the server
   // reports the engine is not configured; the user must be told plainly, not left with a wedged mic.
   await page.addInitScript(FAKE_AUDIO);
+  await page.addInitScript(noBrowserStt);
   await stubSttModels(page);
   await page.route("**/api/transcribe", (route) => route.fulfill({ status: 204 }));
   await go(page, "/chat");
@@ -715,6 +752,7 @@ await test("chat mic: on-device model missing and no server engine answers 204 �
 await test("without Persian support in the browser: the voice is recorded, transcribed and the reply played", async (page) => {
   // Acts like Safari/Firefox with no Persian voice; the microphone is faked and our two voice routes are stand-ins.
   await page.addInitScript(FAKE_AUDIO);
+  await page.addInitScript(noBrowserStt);
   await stubSttModels(page);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "vendor", { get: () => "Apple Computer, Inc." });
